@@ -519,26 +519,6 @@ function SettingsTab(s: Shared) {
         </form>
       )}
 
-      {s.can('editSettings') && (
-        <div class="card">
-          <h2>今月の参加</h2>
-          <label class="check">
-            <input
-              type="checkbox"
-              name="showThisMonth"
-              checked={ranking.showThisMonth === true}
-              disabled={busy}
-              onChange={(e) => {
-                const on = e.currentTarget.checked;
-                void run(() => api.setShowThisMonth(ranking.id, on), on ? '今月の参加を出すようにしました。' : '今月の参加を出さないようにしました。');
-              }}
-            />
-            今月の参加を出す
-          </label>
-          <p class="note">ランキングの表に「今月」の列（今月すでに参加した人に ◯）と、下に「今月まだ」のタブ（今年参加した人のうち、今月まだの人）を出します。</p>
-        </div>
-      )}
-
       <div class="card">
         <h2>雀魂アカウント</h2>
         <p class="note">
@@ -662,6 +642,26 @@ function SettingsTab(s: Shared) {
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {s.can('editSettings') && (
+        <div class="card">
+          <h2>今月の参加</h2>
+          <label class="check">
+            <input
+              type="checkbox"
+              name="showThisMonth"
+              checked={ranking.showThisMonth === true}
+              disabled={busy}
+              onChange={(e) => {
+                const on = e.currentTarget.checked;
+                void run(() => api.setShowThisMonth(ranking.id, on), on ? '今月の参加を出すようにしました。' : '今月の参加を出さないようにしました。');
+              }}
+            />
+            今月の参加を出す
+          </label>
+          <p class="note">ランキングの表に「今月」の列（今月すでに参加した人に ◯）と、下に「今月まだ」のタブ（今年参加した人のうち、今月まだの人）を出します。</p>
         </div>
       )}
 
