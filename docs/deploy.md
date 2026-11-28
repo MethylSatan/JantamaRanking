@@ -91,7 +91,7 @@ aws ssm put-parameter --name /jantama-ranking/majsoul-credentials --type SecureS
 aws ssm put-parameter --name /jantama-ranking/liqi-lua-key --type SecureString --value file://$t/key.txt --overwrite
 rm -rf $t
 ```
-- 認証情報を取り直したら（タスク 009）、上の1つめだけやり直す
+- 認証情報を取り直したら、上の1つめだけやり直す（下の「雀魂の認証情報の取り直し」）
 - 雀魂のバージョンと定義は、Lambda が data バケットの `state/` に置く。無いとき・`oauth2Auth` が `err=151` のときに静的ファイルから作り直す（入れる必要はない）
 
 ### Discord の Client Secret
@@ -127,6 +127,22 @@ aws lambda update-function-code --function-name $(terraform -chdir=infra output 
 aws cloudfront create-invalidation --distribution-id $(terraform -chdir=infra output -raw distribution_id) --paths "/*"
 ```
 - sync は `rankings/*` を除外する（Lambda が書くランキングの JSON を消さない）
+
+## 雀魂の認証情報の取り直し
+システム用の雀魂アカウントの認証情報（`code` / `uid`）が使えなくなったときの手順。取り直しの方法は `docs/decisions.md` 2026-11-16（暫定）と 2026-11-29「認証情報の取り直しの手順」、どれくらいの期間使えるかと頻度はタスク 009 で調べている。手元の道具の具体的なコマンドは `docs/local/035-cred-refresh-notes.md`。
+
+1. **気づく**: 候補の更新や取り込みのジョブが失敗し、管理の画面に「お知らせ: ログインに失敗した…」が出る。CloudWatch Logs（`/aws/lambda/jantama-ranking-api`）にも `[通知]` の行が出る
+2. **見分ける**: 雀魂のバージョンのずれ（`err=151`）は、Lambda が自動で直して1回だけやり直す。次の通知のときは、認証情報を疑う
+   - `ログインに失敗した: Lobby.oauth2Auth → err=<151 以外>` など、`oauth2Auth`・`oauth2Check`・`oauth2Login` の失敗
+   - `作り直した後もログインに失敗した: …`（雀魂のバージョンを直しても通らない）
+   - `ログインに失敗した（err=151）。雀魂のバージョン（…）も定義も変わっていないので、やり直さない`
+   - 認証情報が切れたときに返るエラーの形は、まだ確かめていない（タスク 009）。分かったらここに足す
+3. **取り直す**: Admin がシステム用の雀魂アカウントのブラウザ（手元のプロファイル）でゲームを開き、ゲーム自身のログインから `code` / `uid` を取り出す。自動ログインが出なければ、手でログインする。Node からのメール認証ログインはしない（CAPTCHA のため）。Yostar のユーザーセンターで端末を削除しない
+4. **手元で確かめる**: 取り出した値を回収の CLI の `secret.json` に写し、`node src/collector/cli.ts candidates` を1回実行する（ログイン1回、一覧2回）。CLI も雀魂のバージョンのずれは自動で直すので、通らなければ認証情報の問題と分かる
+5. **本番に入れる**: 上の「雀魂の認証情報と定義の鍵」の1つめ（`majsoul-credentials`）だけやり直す。Lambda は要求のたびに SSM を読むので、デプロイは要らない
+6. **本番で確かめる**: 管理の画面で、ランキングの候補の更新を1回行い、お知らせが出ないことを見る
+- 雀魂へのログインは、手順3〜6で合わせて3回ほど。続けて失敗したら、やり直しを重ねずに止める
+- 取り直した日時と、何が起きたか（通知の文言、取得から何日目か）を、タスク 009 のメモに残す
 
 ## 手元の開発（画面）
 - `npm run dev` で Vite を立てる（`http://localhost:5173/admin.html`、閲覧は `http://localhost:5173/ranking.html?id=<公開 ID>`）。`/api` と `/rankings` は Vite の proxy で本番（`jantama-ranking.methylsatan.com`）へ送るので、**手元でも本番の API・DynamoDB・雀魂への接続を使う**。確かめるときはテスト用のランキングを作り、最後に削除（非公開）にする
