@@ -1,11 +1,14 @@
 // 閲覧の画面: /ranking.html?id=<公開 ID>。ログインなしで、ランキングを見て並べ替え・絞り込みする。
 // 絞り込みの状態は URL のクエリに持たせ、URL を渡せば同じ表を開ける。
-// 構成: 上に固定したヘッダー（名前・更新日時・メニュー）と操作のバー、その下に表。表の見出しの行も固定する。
+// 構成: 上に固定した1行のヘッダー（名前・更新日時・名前の絞り込み・メニュー）、表（見出しの行も固定）、
+// 下に固定したタブ（四麻 / 三麻 × 年・全期間、今月まだ。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { formatDateTime, formatPt, modeLabel } from './lib/format.ts';
 import {
+  currentTabId,
+  includesThisMonth,
   joinNames,
   nextSort,
   notYetRows,
@@ -13,10 +16,11 @@ import {
   queryFromState,
   rankingRows,
   stateFromQuery,
-  yearsOf,
+  viewTabs,
   type RankingJson,
   type SortKey,
   type ViewState,
+  type ViewTab,
 } from './lib/viewer.ts';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: RankingJson; view: ViewState };
@@ -39,7 +43,7 @@ export function ViewerApp() {
         if (res.status === 403 || res.status === 404) return setLoad({ state: 'error', message: NOT_FOUND });
         if (!res.ok) throw new Error(String(res.status));
         const data = parseRankingJson(await res.json());
-        setLoad({ state: 'ready', data, view: stateFromQuery(new URLSearchParams(location.search), data.games, now) });
+        setLoad({ state: 'ready', data, view: stateFromQuery(new URLSearchParams(location.search), data.games) });
         document.title = `${data.name} | 友人戦ランキング`;
       } catch {
         setLoad({ state: 'error', message: '読み込めませんでした。時間をおいて、ページを再読み込みしてください。' });
@@ -67,16 +71,40 @@ export function ViewerApp() {
   );
 }
 
-/** 上に固定するヘッダー。高さを --bar-h に入れ、表の見出しの行をその下に固定する */
-function Header({ title, updated, children }: { title: string; updated?: string; children?: ComponentChildren }) {
-  const ref = useRef<HTMLElement>(null);
+/** 要素の高さを CSS の変数に入れる（固定した部分の下・上に、表の見出しや余白を合わせる） */
+function useHeightVar(ref: RefObject<HTMLElement | null>, name: string) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', `${el.offsetHeight}px`));
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty(name, `${el.offsetHeight}px`));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+}
+
+const SearchIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="2" fill="none" />
+    <path d="M12.6 12.6 17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+  </svg>
+);
+
+/** 上に固定する1行のヘッダー。actions は右のボタン、children は2行目（名前の入力・期間の指定。使うときだけ） */
+function Header({
+  title,
+  updated,
+  actions,
+  onRange,
+  children,
+}: {
+  title: string;
+  updated?: string;
+  actions?: ComponentChildren;
+  onRange?: () => void;
+  children?: ComponentChildren;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useHeightVar(ref, '--bar-h');
   return (
     <header class="v-bar" ref={ref}>
       <div class="v-gut v-title">
@@ -84,22 +112,23 @@ function Header({ title, updated, children }: { title: string; updated?: string;
           <h1>{title}</h1>
           {updated && <span class="v-updated">{updated}</span>}
         </div>
-        <Menu />
+        {actions}
+        <Menu onRange={onRange} />
       </div>
-      {children && <div class="v-gut v-controls">{children}</div>}
+      {children && <div class="v-gut v-row2">{children}</div>}
     </header>
   );
 }
 
-/** サイト名と、ほかのページへのリンク。外側を押すか Esc で閉じる */
-function Menu() {
+/** 期間の指定、サイト名と、ほかのページへのリンク。外側を押すか Esc で閉じる */
+function Menu({ onRange }: { onRange?: () => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    nav.current?.querySelector('a')?.focus();
+    nav.current?.querySelector<HTMLElement>('a, button')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setOpen(false);
@@ -119,20 +148,26 @@ function Menu() {
 
   return (
     <>
-      <button
-        type="button"
-        class="v-menu-button"
-        ref={button}
-        aria-label="メニュー"
-        aria-expanded={open}
-        aria-controls="v-menu"
-        onClick={() => setOpen(!open)}
-      >
+      <button type="button" class="v-icon-button" ref={button} aria-label="メニュー" aria-expanded={open} aria-controls="v-menu" onClick={() => setOpen(!open)}>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
           <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
         </svg>
       </button>
       <nav class="v-menu" id="v-menu" ref={nav} aria-label="メニュー" hidden={!open}>
+        {onRange && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onRange();
+              }}
+            >
+              期間を指定して見る…
+            </button>
+            <hr />
+          </>
+        )}
         <p class="v-menu-site">友人戦ランキング</p>
         <a href="help.html">使い方</a>
         <a href="privacy.html">プライバシーポリシー</a>
@@ -142,65 +177,74 @@ function Menu() {
 }
 
 function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
-  const years = useMemo(() => yearsOf(data.games, now), [data, now]);
+  const tabs = useMemo(() => viewTabs(data.games, now), [data, now]);
+  const [searching, setSearching] = useState(view.q !== '');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const notYet = view.tab === 'notyet';
   const p = view.period;
-  const periodValue = p.kind === 'all' ? 'all' : p.kind === 'year' ? String(p.year) : 'range';
+  const showSearch = !notYet && (searching || view.q !== '');
 
-  const onPeriod = (v: string) => {
-    if (v === 'all') setView({ period: { kind: 'all' } });
-    else if (v === 'range') setView({ period: { kind: 'range', from: '', to: '' } });
-    else setView({ period: { kind: 'year', year: Number(v) } });
+  useEffect(() => {
+    if (searching) searchRef.current?.focus();
+  }, [searching]);
+
+  const toggleSearch = () => {
+    if (showSearch) {
+      setSearching(false);
+      setView({ q: '' });
+    } else setSearching(true);
+  };
+  // 期間の指定をやめたら、最初のタブ（その四麻か三麻の最新の年）に戻る
+  const leaveRange = () => {
+    const first = tabs.find((t) => t.mode === view.mode) ?? tabs[0];
+    setView(first ? first.patch : { period: { kind: 'all' } });
   };
 
-  const notYet = view.tab === 'notyet';
   return (
     <>
-      <Header title={data.name} updated={data.generatedAt ? `${formatDateTime(data.generatedAt)} 更新` : undefined}>
-        <div class="v-seg" role="group" aria-label="四麻か三麻か">
-          {(['4p', '3p'] as const).map((m) => (
-            <button type="button" key={m} aria-pressed={view.mode === m} onClick={() => setView({ mode: m })}>
-              {modeLabel(m)}
+      <Header
+        title={data.name}
+        updated={data.generatedAt ? `${formatDateTime(data.generatedAt)} 更新` : undefined}
+        onRange={() => setView({ tab: 'ranking', period: { kind: 'range', from: '', to: '' } })}
+        actions={
+          !notYet && (
+            <button type="button" class="v-icon-button" aria-label="名前で絞り込む" aria-pressed={showSearch} onClick={toggleSearch}>
+              <SearchIcon />
             </button>
-          ))}
-        </div>
-        {notYet ? (
-          <span class="v-scope">今年{modeLabel(view.mode)}を打って、今月まだの人</span>
-        ) : (
-          <>
-            <select class="v-ctl" name="period" aria-label="期間" value={periodValue} onChange={(e) => onPeriod(e.currentTarget.value)}>
-              {years.map((y) => (
-                <option key={y} value={String(y)}>
-                  {y}年
-                </option>
-              ))}
-              <option value="all">全期間</option>
-              <option value="range">期間を指定…</option>
-            </select>
-            {p.kind === 'range' && (
-              <span class="v-range">
-                <input
-                  class="v-ctl"
-                  type="date"
-                  name="from"
-                  aria-label="開始日"
-                  value={p.from}
-                  max={p.to || undefined}
-                  onChange={(e) => setView({ period: { ...p, from: e.currentTarget.value } })}
-                />
-                〜
-                <input
-                  class="v-ctl"
-                  type="date"
-                  name="to"
-                  aria-label="終了日"
-                  value={p.to}
-                  min={p.from || undefined}
-                  onChange={(e) => setView({ period: { ...p, to: e.currentTarget.value } })}
-                />
-              </span>
-            )}
+          )
+        }
+      >
+        {!notYet && p.kind === 'range' && (
+          <span class="v-range">
+            <span class="v-range-mode">{modeLabel(view.mode)}</span>
             <input
-              class="v-ctl v-search"
+              type="date"
+              name="from"
+              aria-label="開始日"
+              value={p.from}
+              max={p.to || undefined}
+              onChange={(e) => setView({ period: { ...p, from: e.currentTarget.value } })}
+            />
+            〜
+            <input
+              type="date"
+              name="to"
+              aria-label="終了日"
+              value={p.to}
+              min={p.from || undefined}
+              onChange={(e) => setView({ period: { ...p, to: e.currentTarget.value } })}
+            />
+            <button type="button" class="v-icon-button" aria-label="期間の指定をやめる" title="期間の指定をやめる" onClick={leaveRange}>
+              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </button>
+          </span>
+        )}
+        {showSearch && (
+          <span class="v-search">
+            <input
+              ref={searchRef}
               type="search"
               name="q"
               aria-label="名前で絞り込む"
@@ -210,28 +254,80 @@ function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewSt
               value={view.q}
               onInput={(e) => setView({ q: e.currentTarget.value })}
             />
-          </>
+            <button type="button" onClick={toggleSearch}>
+              閉じる
+            </button>
+          </span>
         )}
-        <button type="button" class="v-chip" aria-pressed={notYet} onClick={() => setView({ tab: notYet ? 'ranking' : 'notyet' })}>
-          今月まだの人
-        </button>
       </Header>
-      <main class="v-main">{notYet ? <NotYet data={data} view={view} now={now} /> : <RankingTable data={data} view={view} now={now} setView={setView} />}</main>
+      <main class="v-main">
+        {notYet ? <NotYet data={data} view={view} now={now} /> : <RankingTable data={data} view={view} now={now} setView={setView} />}
+      </main>
+      {tabs.length > 0 && <TabBar tabs={tabs} current={currentTabId(view)} onSelect={(t) => setView(t.patch)} />}
     </>
   );
 }
 
+/** 下に固定したタブ。左右の矢印キー・Home・End でも移れる */
+function TabBar({ tabs, current, onSelect }: { tabs: ViewTab[]; current: string; onSelect: (t: ViewTab) => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useHeightVar(ref, '--tabs-h');
+
+  // 選んでいるタブが見えるように横へスクロールする
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [current]);
+
+  const onKey = (e: KeyboardEvent) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const i = Math.max(0, tabs.findIndex((t) => t.id === current));
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    onSelect(tabs[j]!);
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-tab="${tabs[j]!.id}"]`)?.focus());
+  };
+
+  const focusable = tabs.some((t) => t.id === current) ? current : tabs[0]!.id;
+  return (
+    <nav class="v-tabs" ref={ref} aria-label="ランキングの切り替え">
+      <div class="v-gut">
+        <div class="v-tablist" role="tablist" aria-label="ランキング" ref={list} onKeyDown={onKey}>
+          {tabs.map((t) => (
+            <button
+              type="button"
+              role="tab"
+              key={t.id}
+              data-tab={t.id}
+              class="v-tab"
+              aria-selected={t.id === current}
+              tabIndex={t.id === focusable ? 0 : -1}
+              onClick={() => onSelect(t)}
+            >
+              <span class="v-tab-mode">{modeLabel(t.mode)}</span>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
 function RankingTable({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
-  const rows = useMemo(() => rankingRows(data.games, view, now), [data, view, now]);
+  // 過去の年など、期間に今月が入らないときは「今月」の列を出さない（その列で並べていたら順位の順に戻す）
+  const showMonth = includesThisMonth(view.period, now);
+  const v = !showMonth && view.sort === 'thisMonth' ? { ...view, sort: 'rank' as const, desc: false } : view;
+  const rows = useMemo(() => rankingRows(data.games, v, now), [data, v.mode, v.period, v.q, v.sort, v.desc, now]);
 
   const header = (key: SortKey, label: string, cls = '') => {
-    const active = view.sort === key;
+    const active = v.sort === key;
     return (
-      <th class={cls} aria-sort={active ? (view.desc ? 'descending' : 'ascending') : 'none'}>
-        <button type="button" class="v-sort" onClick={() => setView(nextSort(view, key))}>
+      <th class={cls} aria-sort={active ? (v.desc ? 'descending' : 'ascending') : 'none'}>
+        <button type="button" class="v-sort" onClick={() => setView(nextSort(v, key))}>
           {label}
           <span class="v-arrow" aria-hidden="true">
-            {active ? (view.desc ? '▼' : '▲') : ''}
+            {active ? (v.desc ? '▼' : '▲') : ''}
           </span>
         </button>
       </th>
@@ -239,7 +335,7 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
   };
 
   if (rows.length === 0) {
-    return <p class="v-empty">{view.q.trim() ? `「${view.q.trim()}」に合う人がいません。` : 'この期間の対局はありません。'}</p>;
+    return <p class="v-empty">{v.q.trim() ? `「${v.q.trim()}」に合う人がいません。` : 'この期間の対局はありません。'}</p>;
   }
   return (
     <table class="v-table">
@@ -251,7 +347,7 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
           {header('avgPt', '平均pt', 'num v-wide')}
           {header('games', '対局', 'num')}
           {header('tops', 'トップ', 'num v-wide')}
-          {header('thisMonth', '今月', 'center')}
+          {showMonth && header('thisMonth', '今月', 'center')}
         </tr>
       </thead>
       <tbody>
@@ -263,9 +359,11 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
             <td class="num v-wide">{formatPt(r.avgPt)}</td>
             <td class="num">{r.games}</td>
             <td class="num v-wide">{r.tops}</td>
-            <td class={`center${r.thisMonth ? '' : ' note'}`} title={r.thisMonth ? '今月参加済み' : '今月はまだ'}>
-              {r.thisMonth ? '◯' : '−'}
-            </td>
+            {showMonth && (
+              <td class={`center${r.thisMonth ? '' : ' note'}`} title={r.thisMonth ? '今月参加済み' : '今月はまだ'}>
+                {r.thisMonth ? '◯' : '−'}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -293,9 +391,18 @@ function NotYet({ data, view, now }: { data: RankingJson; view: ViewState; now: 
     }
   };
 
-  if (rows.length === 0) return <p class="v-empty">今年{modeLabel(view.mode)}を打った人は、みんな今月も打っています。</p>;
+  const scope = <p class="v-scope">今年{modeLabel(view.mode)}を打って、今月まだの人（今年の対局の多い順）</p>;
+  if (rows.length === 0) {
+    return (
+      <>
+        {scope}
+        <p class="v-empty">今年{modeLabel(view.mode)}を打った人は、みんな今月も打っています。</p>
+      </>
+    );
+  }
   return (
     <>
+      {scope}
       <div class="v-copyline">
         <p ref={lineRef}>{line}</p>
         <button type="button" onClick={copy}>

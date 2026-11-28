@@ -3,6 +3,7 @@
 
 import {
   aggregate,
+  businessMonth,
   businessYear,
   notPlayedThisMonth,
   playedThisMonth,
@@ -45,10 +46,10 @@ export interface ViewState {
 const SORT_KEYS: SortKey[] = ['rank', 'name', 'totalPt', 'avgPt', 'games', 'tops', 'thisMonth'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** 対局のある年（新しい順）。今年は対局が無くても入れる */
-export function yearsOf(games: GameResult[], now: number): number[] {
-  const set = new Set<number>([Number(businessYear(now))]);
-  for (const g of games) set.add(Number(businessYear(g.endTime)));
+/** 対局のある年（新しい順）。mode を渡すと、その四麻か三麻の対局だけで見る */
+export function yearsOf(games: GameResult[], mode?: Mode): number[] {
+  const set = new Set<number>();
+  for (const g of games) if (!mode || g.mode === mode) set.add(Number(businessYear(g.endTime)));
   return [...set].sort((a, b) => b - a);
 }
 
@@ -57,8 +58,8 @@ export function defaultMode(games: GameResult[]): Mode {
   return games.some((g) => g.mode === '4p') || !games.some((g) => g.mode === '3p') ? '4p' : '3p';
 }
 
-/** URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は今年、順位の順） */
-export function stateFromQuery(params: URLSearchParams, games: GameResult[], now: number): ViewState {
+/** URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は対局のある最新の年、順位の順） */
+export function stateFromQuery(params: URLSearchParams, games: GameResult[]): ViewState {
   const m = params.get('mode');
   const mode: Mode = m === '4p' || m === '3p' ? m : defaultMode(games);
   const year = params.get('year');
@@ -69,7 +70,10 @@ export function stateFromQuery(params: URLSearchParams, games: GameResult[], now
   else if (year && /^\d{4}$/.test(year)) period = { kind: 'year', year: Number(year) };
   else if ((from && DATE_RE.test(from)) || (to && DATE_RE.test(to)))
     period = { kind: 'range', from: DATE_RE.test(from) ? from : '', to: DATE_RE.test(to) ? to : '' };
-  else period = { kind: 'year', year: Number(businessYear(now)) };
+  else {
+    const latest = yearsOf(games, mode)[0];
+    period = latest === undefined ? { kind: 'all' } : { kind: 'year', year: latest };
+  }
   const sort = params.get('sort') as SortKey | null;
   return {
     mode,
@@ -166,4 +170,53 @@ export function periodLabel(c: PeriodChoice): string {
   if (c.kind === 'year') return `${c.year}年`;
   if (!c.from && !c.to) return '全期間';
   return `${c.from ? c.from.replaceAll('-', '/') : ''}〜${c.to ? c.to.replaceAll('-', '/') : ''}`;
+}
+
+/** 期間に今月（6時区切り）が入るか。入らない期間（過去の年など）では「今月」の列を出さない */
+export function includesThisMonth(c: PeriodChoice, now: number): boolean {
+  const month = businessMonth(now);
+  if (c.kind === 'all') return true;
+  if (c.kind === 'year') return String(c.year) === month.slice(0, 4);
+  return (!c.from || c.from <= `${month}-31`) && (!c.to || c.to >= `${month}-01`);
+}
+
+/** 画面の下のタブ。1回押すだけで、そのランキングに切り替わる（旧スプレッドシートのシートのタブと同じ） */
+export interface ViewTab {
+  id: string;
+  mode: Mode;
+  /** 期間（年・全期間）か、今月まだの人か */
+  label: string;
+  patch: Pick<ViewState, 'mode' | 'tab'> & Partial<Pick<ViewState, 'period'>>;
+}
+
+const MODES: Mode[] = ['4p', '3p'];
+
+/**
+ * タブの一覧。年ごと（新しい順、四麻・三麻の順）→ 全期間 → 今月まだの人。
+ * 対局の無い年・四麻か三麻は出さない。今月まだの人は、今年の対局があるときだけ
+ */
+export function viewTabs(games: GameResult[], now: number): ViewTab[] {
+  const byMode = new Map(MODES.map((m) => [m, yearsOf(games, m)]));
+  const tabs: ViewTab[] = [];
+  for (const y of yearsOf(games)) {
+    for (const m of MODES) {
+      if (byMode.get(m)!.includes(y)) tabs.push({ id: `${m}-${y}`, mode: m, label: `${y}`, patch: { mode: m, tab: 'ranking', period: { kind: 'year', year: y } } });
+    }
+  }
+  for (const m of MODES) {
+    if (byMode.get(m)!.length > 0) tabs.push({ id: `${m}-all`, mode: m, label: '全期間', patch: { mode: m, tab: 'ranking', period: { kind: 'all' } } });
+  }
+  const thisYear = Number(businessYear(now));
+  for (const m of MODES) {
+    if (byMode.get(m)!.includes(thisYear)) tabs.push({ id: `${m}-notyet`, mode: m, label: '今月まだ', patch: { mode: m, tab: 'notyet' } });
+  }
+  return tabs;
+}
+
+/** 今の状態に当たるタブの id。期間を指定しているときは、どのタブでもない（空文字） */
+export function currentTabId(s: ViewState): string {
+  if (s.tab === 'notyet') return `${s.mode}-notyet`;
+  if (s.period.kind === 'all') return `${s.mode}-all`;
+  if (s.period.kind === 'year') return `${s.mode}-${s.period.year}`;
+  return '';
 }

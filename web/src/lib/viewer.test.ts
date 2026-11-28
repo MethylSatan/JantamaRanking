@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { game } from '../../../src/ranking/testdata.ts';
 import { parseJstTitle } from '../../../src/ranking/index.ts';
 import {
+  currentTabId,
   defaultMode,
+  includesThisMonth,
   joinNames,
   matchesName,
   nextSort,
@@ -14,6 +16,7 @@ import {
   rankingRows,
   stateFromQuery,
   toPeriod,
+  viewTabs,
   yearsOf,
   type ViewState,
 } from './viewer.ts';
@@ -34,9 +37,10 @@ test('ランキングの JSON の確認', () => {
   assert.throws(() => parseRankingJson(null));
 });
 
-test('年の一覧は新しい順で、今年を含む', () => {
-  assert.deepEqual(yearsOf(games, now), [2026, 2025]);
-  assert.deepEqual(yearsOf([], parseJstTitle('2027/1/1 7:00:00')), [2027]);
+test('年の一覧は対局のある年だけ、新しい順', () => {
+  assert.deepEqual(yearsOf(games), [2026, 2025]);
+  assert.deepEqual(yearsOf(games, '3p'), [2026]);
+  assert.deepEqual(yearsOf([]), []);
 });
 
 test('四麻が無ければ三麻を既定にする', () => {
@@ -46,17 +50,17 @@ test('四麻が無ければ三麻を既定にする', () => {
 });
 
 test('クエリと状態の行き来', () => {
-  const def = stateFromQuery(new URLSearchParams('id=abc'), games, now);
+  const def = stateFromQuery(new URLSearchParams('id=abc'), games);
   assert.deepEqual(def, base);
   assert.equal(queryFromState('abc', def), 'id=abc&mode=4p&year=2026');
 
   const s: ViewState = { mode: '3p', period: { kind: 'range', from: '2026-01-01', to: '' }, q: 'う', tab: 'notyet', sort: 'games', desc: true };
   const q = queryFromState('abc', s);
-  assert.deepEqual(stateFromQuery(new URLSearchParams(q), games, now), s);
+  assert.deepEqual(stateFromQuery(new URLSearchParams(q), games), s);
 
-  assert.deepEqual(stateFromQuery(new URLSearchParams('year=all'), games, now).period, { kind: 'all' });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('year=all'), games).period, { kind: 'all' });
   // おかしい値は既定に
-  const bad = stateFromQuery(new URLSearchParams('mode=5p&year=x&from=2026/1/1&sort=evil&tab=?'), games, now);
+  const bad = stateFromQuery(new URLSearchParams('mode=5p&year=x&from=2026/1/1&sort=evil&tab=?'), games);
   assert.deepEqual(bad, base);
 });
 
@@ -110,4 +114,37 @@ test('今月まだの人と1行の文', () => {
   assert.equal(rows.length, 3);
   assert.equal(joinNames(rows), rows.map((r) => r.name).join('　'));
   assert.deepEqual(notYetRows(games, '4p', now), []);
+});
+
+test('既定の期間は対局のある最新の年。対局が無ければ全期間', () => {
+  // 今年（2026）の対局が無いデータ
+  const old = [games[0]!];
+  assert.deepEqual(stateFromQuery(new URLSearchParams('id=abc'), old).period, { kind: 'year', year: 2025 });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('id=abc'), []).period, { kind: 'all' });
+  // 三麻を選んだら、三麻の対局のある年
+  assert.deepEqual(stateFromQuery(new URLSearchParams('mode=3p'), games).period, { kind: 'year', year: 2026 });
+});
+
+test('下のタブ: 年ごと（四麻・三麻）→ 全期間 → 今月まだ。対局の無いものは出さない', () => {
+  assert.deepEqual(
+    viewTabs(games, now).map((t) => t.id),
+    ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all', '4p-notyet', '3p-notyet'],
+  );
+  // 今年の対局が無ければ、今年と今月まだのタブは無い
+  assert.deepEqual(viewTabs([games[0]!], now).map((t) => t.id), ['4p-2025', '4p-all']);
+  // 三麻だけなら、四麻のタブは無い
+  assert.deepEqual(viewTabs([games[2]!], now).map((t) => t.id), ['3p-2026', '3p-all', '3p-notyet']);
+  assert.deepEqual(viewTabs([], now), []);
+  // タブを押した状態から、同じタブに戻る
+  for (const t of viewTabs(games, now)) assert.equal(currentTabId({ ...base, ...t.patch }), t.id);
+  assert.equal(currentTabId({ ...base, period: { kind: 'range', from: '2026-01-01', to: '' } }), '');
+});
+
+test('今月の列を出すのは、期間に今月が入るときだけ', () => {
+  assert.equal(includesThisMonth({ kind: 'all' }, now), true);
+  assert.equal(includesThisMonth({ kind: 'year', year: 2026 }, now), true);
+  assert.equal(includesThisMonth({ kind: 'year', year: 2025 }, now), false);
+  assert.equal(includesThisMonth({ kind: 'range', from: '2026-04-01', to: '2026-09-30' }, now), false);
+  assert.equal(includesThisMonth({ kind: 'range', from: '2026-11-20', to: '' }, now), true);
+  assert.equal(includesThisMonth({ kind: 'range', from: '', to: '2026-11-03' }, now), true);
 });
