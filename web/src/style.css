@@ -638,7 +638,6 @@ select {
 
 .v-tab-mode {
   margin-right: 0.3em;
-  font-size: 0.75em;
 }
 
 @media (max-width: 40rem) {
