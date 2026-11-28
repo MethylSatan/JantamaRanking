@@ -200,16 +200,32 @@ const getRanking: Handler = async (ctx, [id]) => {
   return { status: 200, body: await detail(ctx.deps.store, ranking, via) };
 };
 
-const renameRanking: Handler = async (ctx, [id]) => {
-  const { via, ranking } = await authorize(ctx.user, 'rename', id!, ctx.deps.store);
-  const name = readName(ctx.body());
-  if (name !== ranking.name) {
-    await ctx.deps.store.updateRanking(ranking.id, { name });
-    await log(ctx, ranking.id, via, 'rename', undefined, { from: ranking.name, to: name });
-    // ランキングの JSON に名前が入っている
-    await publishRanking(ctx.deps, { ...ranking, name });
+// 名前と設定の変更。本文の name・showThisMonth のうち、あるものだけ変える
+const updateRanking: Handler = async (ctx, [id]) => {
+  const raw = ctx.body();
+  const body = (raw !== null && typeof raw === 'object' ? raw : {}) as { name?: unknown; showThisMonth?: unknown };
+  const hasName = 'name' in body;
+  const hasShow = 'showThisMonth' in body;
+  if (!hasName && !hasShow) throw new HttpError(400, 'name or showThisMonth is required');
+  if (hasShow && typeof body.showThisMonth !== 'boolean') throw new HttpError(400, 'showThisMonth must be a boolean');
+  const { via, ranking } = await authorize(ctx.user, hasName ? 'rename' : 'editSettings', id!, ctx.deps.store);
+  if (hasName && hasShow) await authorize(ctx.user, 'editSettings', id!, ctx.deps.store);
+
+  const name = hasName ? readName(body) : ranking.name;
+  const show = hasShow ? (body.showThisMonth as boolean) : ranking.showThisMonth === true;
+  const changes = {
+    ...(name !== ranking.name ? { name } : {}),
+    ...(show !== (ranking.showThisMonth === true) ? { showThisMonth: show } : {}),
+  };
+  const next: Ranking = { ...ranking, ...changes };
+  if (Object.keys(changes).length > 0) {
+    await ctx.deps.store.updateRanking(ranking.id, changes);
+    if ('name' in changes) await log(ctx, ranking.id, via, 'rename', undefined, { from: ranking.name, to: name });
+    if ('showThisMonth' in changes) await log(ctx, ranking.id, via, 'setShowThisMonth', undefined, { to: show });
+    // ランキングの JSON に名前と設定が入っている
+    await publishRanking(ctx.deps, next);
   }
-  return { status: 200, body: await detail(ctx.deps.store, { ...ranking, name }, via) };
+  return { status: 200, body: await detail(ctx.deps.store, next, via) };
 };
 
 // 削除は非公開にするだけで、データは消さない
@@ -554,7 +570,7 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ['GET', /^\/api\/rankings$/, listRankings],
   ['POST', /^\/api\/rankings$/, createRanking],
   ['GET', new RegExp(`^/api/rankings/${RANKING_ID}$`), getRanking],
-  ['PATCH', new RegExp(`^/api/rankings/${RANKING_ID}$`), renameRanking],
+  ['PATCH', new RegExp(`^/api/rankings/${RANKING_ID}$`), updateRanking],
   ['DELETE', new RegExp(`^/api/rankings/${RANKING_ID}$`), deleteRanking],
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/accounts$`), addAccountByDisplayId],
   ['DELETE', new RegExp(`^/api/rankings/${RANKING_ID}/accounts/pending/${PENDING_ID}$`), removePendingAccount],

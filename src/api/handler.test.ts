@@ -35,7 +35,7 @@ test('GET /api/me は Admin かどうかと許可の表を返す', async () => {
 });
 
 test('Admin の一連の操作と操作ログ', async () => {
-  const { call } = setup();
+  const { call, blobs } = setup();
   const created = await call('POST', '/api/rankings', { token: 'admin', body: { name: '  東風戦  ' } });
   assert.equal(created.status, 201);
   const id = created.body.id;
@@ -47,6 +47,20 @@ test('Admin の一連の操作と操作ログ', async () => {
   const renamed = await call('PATCH', `/api/rankings/${id}`, { token: 'admin', body: { name: '半荘戦' }, base64: true });
   assert.equal(renamed.status, 200);
   assert.equal(renamed.body.name, '半荘戦');
+
+  // 今月の参加の表示。既定は出さない。変えると詳細とランキングの JSON に入る
+  const publicJson = () => JSON.parse(blobs.rankings.get(created.body.publicId)!);
+  assert.equal(created.body.showThisMonth, undefined);
+  assert.equal((await call('PATCH', `/api/rankings/${id}`, { token: 'admin', body: { showThisMonth: 'yes' } })).status, 400);
+  assert.equal((await call('PATCH', `/api/rankings/${id}`, { token: 'admin', body: {} })).status, 400);
+  const shown = await call('PATCH', `/api/rankings/${id}`, { token: 'admin', body: { showThisMonth: true } });
+  assert.equal(shown.status, 200);
+  assert.equal(shown.body.showThisMonth, true);
+  assert.equal(shown.body.name, '半荘戦');
+  assert.equal(publicJson().showThisMonth, true);
+  assert.equal((await call('GET', `/api/rankings/${id}`, { token: 'admin' })).body.showThisMonth, true);
+  // 同じ値なら何もしない（操作ログも増えない）
+  await call('PATCH', `/api/rankings/${id}`, { token: 'admin', body: { showThisMonth: true } });
 
   assert.equal((await call('PUT', `/api/rankings/${id}/accounts/12345678`, { token: 'admin' })).status, 201);
   // 2回目は何もしない
@@ -73,6 +87,7 @@ test('Admin の一連の操作と操作ログ', async () => {
       ['removeAccount', '12345678'],
       ['addAccount', '87654321'],
       ['addAccount', '12345678'],
+      ['setShowThisMonth', undefined],
       ['rename', undefined],
       ['createRanking', undefined],
     ],
@@ -81,7 +96,8 @@ test('Admin の一連の操作と操作ログ', async () => {
     assert.equal(l.sub, 'sub-admin');
     assert.equal(l.via, 'admin');
   }
-  assert.deepEqual(logs[4].detail, { from: '東風戦', to: '半荘戦' });
+  assert.deepEqual(logs[4].detail, { to: true });
+  assert.deepEqual(logs[5].detail, { from: '東風戦', to: '半荘戦' });
 });
 
 test('Host は付いているランキングだけ見え、作成と削除はできない', async () => {
@@ -94,6 +110,8 @@ test('Host は付いているランキングだけ見え、作成と削除はで
   assert.equal((await call('GET', `/api/rankings/${mine}`, { token: 'host' })).body.via, 'host');
   assert.equal((await call('GET', `/api/rankings/${other}`, { token: 'host' })).status, 404);
   assert.equal((await call('PATCH', `/api/rankings/${other}`, { token: 'host', body: { name: 'x' } })).status, 404);
+  assert.equal((await call('PATCH', `/api/rankings/${other}`, { token: 'host', body: { showThisMonth: true } })).status, 404);
+  assert.equal((await call('PATCH', `/api/rankings/${mine}`, { token: 'host', body: { showThisMonth: true } })).body.showThisMonth, true);
   assert.equal((await call('POST', '/api/rankings', { token: 'host', body: { name: 'C' } })).status, 403);
   assert.equal((await call('DELETE', `/api/rankings/${mine}`, { token: 'host' })).status, 403);
 

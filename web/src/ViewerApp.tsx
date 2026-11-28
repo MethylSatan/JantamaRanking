@@ -43,7 +43,7 @@ export function ViewerApp() {
         if (res.status === 403 || res.status === 404) return setLoad({ state: 'error', message: NOT_FOUND });
         if (!res.ok) throw new Error(String(res.status));
         const data = parseRankingJson(await res.json());
-        setLoad({ state: 'ready', data, view: stateFromQuery(new URLSearchParams(location.search), data.games) });
+        setLoad({ state: 'ready', data, view: stateFromQuery(new URLSearchParams(location.search), data.games, data.showThisMonth) });
         document.title = `${data.name} | 友人戦ランキング`;
       } catch {
         setLoad({ state: 'error', message: '読み込めませんでした。時間をおいて、ページを再読み込みしてください。' });
@@ -177,7 +177,7 @@ function Menu({ onRange }: { onRange?: () => void }) {
 }
 
 function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
-  const tabs = useMemo(() => viewTabs(data.games, now), [data, now]);
+  const tabs = useMemo(() => viewTabs(data.games, now, data.showThisMonth), [data, now]);
   const [searching, setSearching] = useState(view.q !== '');
   const searchRef = useRef<HTMLInputElement>(null);
   const notYet = view.tab === 'notyet';
@@ -315,8 +315,8 @@ function TabBar({ tabs, current, onSelect }: { tabs: ViewTab[]; current: string;
 }
 
 function RankingTable({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
-  // 過去の年など、期間に今月が入らないときは「今月」の列を出さない（その列で並べていたら順位の順に戻す）
-  const showMonth = includesThisMonth(view.period, now);
+  // 今月の参加を出さないランキングと、過去の年など期間に今月が入らないときは「今月」の列を出さない（その列で並べていたら順位の順に戻す）
+  const showMonth = data.showThisMonth && includesThisMonth(view.period, now);
   const v = !showMonth && view.sort === 'thisMonth' ? { ...view, sort: 'rank' as const, desc: false } : view;
   const rows = useMemo(() => rankingRows(data.games, v, now), [data, v.mode, v.period, v.q, v.sort, v.desc, now]);
 

@@ -27,6 +27,7 @@ export const PERMISSIONS = {
   viewRanking: { scope: 'ranking', roles: ['admin', 'host'] },
   setAccounts: { scope: 'ranking', roles: ['admin', 'host'] },
   rename: { scope: 'ranking', roles: ['admin', 'host'] },
+  editSettings: { scope: 'ranking', roles: ['admin', 'host'] },
   deleteRanking: { scope: 'ranking', roles: ['admin'] },
   refresh: { scope: 'ranking', roles: ['admin', 'host'] },
   import: { scope: 'ranking', roles: ['admin', 'host'] },

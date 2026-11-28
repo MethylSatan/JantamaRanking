@@ -85,7 +85,7 @@ DynamoDB のテーブルは `pk`/`sk` のまま、GSI は足さない。件数�
 
 | 項目 | `pk` | `sk` | 主な属性 |
 |---|---|---|---|
-| ランキング | `RANKING#<ID>` | `META` | 名前、公開 ID、状態（公開 / 削除）、作成者の sub・時刻 |
+| ランキング | `RANKING#<ID>` | `META` | 名前、公開 ID、状態（公開 / 削除）、今月の参加を出すか（`showThisMonth`。無ければ出さない）、作成者の sub・時刻 |
 | ランキングの一覧（Admin 用） | `RANKINGS` | `RANKING#<ID>` | 名前、状態 |
 | ランキングの雀魂アカウント | `RANKING#<ID>` | `ACCOUNT#<内部 ID>` | 内部 ID、指定したときの名前、追加した人の sub・時刻 |
 | ランキングの雀魂アカウント（表示用 ID で指定した仮の項目） | `RANKING#<ID>` | `ACCOUNT#PENDING#<乱数>` | 表示用 ID、追加した人の sub・時刻。最初の候補の更新で内部 ID を引いたら、内部 ID の項目に置き換えて消す |
@@ -111,7 +111,7 @@ DynamoDB のテーブルは `pk`/`sk` のまま、GSI は足さない。件数�
 - 操作ログはランキングごとに持つ。Admin が全体を見るときは、ランキングごとに引いて合わせる
 - 牌譜（head）は data バケットの `records/<牌譜 uuid>.json` に置く（ランキングをまたいで1つ）。作り直しは、取り込み済みの uuid ごとに S3 の牌譜から `GameResult` を作り直す
 - ランキングの JSON: 取り込み・対象外・戻す・作り直し・名前の変更のたびに作り直し、site バケットの `rankings/<公開 ID>.json` に置いて CloudFront から配る（閲覧で Lambda を動かさない）。`Cache-Control: no-cache` を付ける（CloudFront の `Managed-CachingOptimized` は配信元の Cache-Control に従うので、毎回確かめに行く。ただし最小 TTL の1秒は覚えるので、反映は最大1秒ほど遅れる）。公開 ID はランキング ID と別の推測されない値にし、取り直せるようにする。取り直したら新しい JSON を置いてから古い JSON を消す。ランキングを削除（非公開）にしたときも JSON を消す。過去の版は S3 のバージョニングで残る
-- ランキングの JSON の形: `{ version: 1, name, generatedAt, games: GameResult[] }`。`games` は取り込み済みの対局だけ、終了時刻の順（同時刻は uuid の順）。集計済みの表にはしない。閲覧の画面が期間・四麻か三麻かで絞り込んでから `src/ranking` の `aggregate` などで集計する
+- ランキングの JSON の形: `{ version: 1, name, generatedAt, showThisMonth, games: GameResult[] }`。`showThisMonth` はランキングの設定（無い古い JSON は false とみなす）。`games` は取り込み済みの対局だけ、終了時刻の順（同時刻は uuid の順）。集計済みの表にはしない。閲覧の画面が期間・四麻か三麻かで絞り込んでから `src/ranking` の `aggregate` などで集計する
 - 置き場所: 牌譜は data バケットの `records/<uuid>.json`、雀魂のバージョンと定義は同じバケットの `state/client-version.json`・`state/liqi.json`。システム用の雀魂アカウントの認証情報は SSM の SecureString `/jantama-ranking/majsoul-credentials`（JSON: `type`・`code`・`uid`）、定義の鍵は `/jantama-ranking/liqi-lua-key`（`docs/deploy.md` 手順 8）
 
 ### API（024・025 で実装済み）
@@ -119,7 +119,7 @@ DynamoDB のテーブルは `pk`/`sk` のまま、GSI は足さない。件数�
 |---|---|
 | `GET /api/me` | sub、Admin か、操作の許可の表（`src/api/authorize.ts` の `PERMISSIONS`。画面がボタンを出し分ける）、本人の申請（`profile`。名前・ひとこと・状態） |
 | `GET` / `POST /api/rankings` | ランキングの一覧（Admin は全部で、雀魂アカウントの数 `accountCount` 付き。Host は付いているもの。削除したものも状態付きで出す）・作成（`{name}`、1〜100文字） |
-| `GET` / `PATCH` / `DELETE /api/rankings/{id}` | 取得（雀魂アカウントの一覧と、どの役割で許したか `via` を含む）・名前の変更（`{name}`）・削除（非公開にする） |
+| `GET` / `PATCH` / `DELETE /api/rankings/{id}` | 取得（雀魂アカウントの一覧と、どの役割で許したか `via` を含む）・名前と設定の変更（`{name?, showThisMonth?}`。あるものだけ変える）・削除（非公開にする） |
 | `PUT` / `DELETE /api/rankings/{id}/accounts/{内部 ID}` | 雀魂アカウントの指定・外す（内部 ID は数字だけ。何度呼んでも同じ結果。変わったときだけ操作ログに書く。名前はランキングの対局から引く） |
 | `POST /api/rankings/{id}/accounts` | 表示用 ID での指定（`{displayId}`。仮の項目を作る。同じ表示用 ID の仮の項目があれば何もしない） |
 | `DELETE /api/rankings/{id}/accounts/pending/{仮の項目の ID}` | 仮の項目を外す |
@@ -172,8 +172,8 @@ DynamoDB のテーブルは `pk`/`sk` のまま、GSI は足さない。件数�
 | `src/ViewerApp.tsx` | 読み込み、四麻 / 三麻、タブ: ランキング / 今月まだの人 |
 | `src/lib/viewer.ts` | JSON の確認、絞り込みの状態と URL のクエリの行き来、並べ替え、名前の絞り込み。集計は `src/ranking` の `aggregate`・`playedThisMonth`・`notPlayedThisMonth` |
 
-- ランキング: 期間（全期間 / 対局のある年と今年 / 期間を指定。初期は今年）と名前（部分一致。全角・半角、大文字・小文字、ひらがな・カタカナを区別しない）で絞る。列は 順位・名前・累計pt・平均pt・対局数・トップ・今月（今月参加済み）。見出しで並べ替え（同じ値は順位の順）。順位は期間で集計したときのままで、名前で絞っても振り直さない
-- 今月まだの人: 今年・選んだ四麻か三麻で `notPlayedThisMonth`。期間と名前の絞り込みは効かない。旧「ちのちゃん向け」シートと同じく、名前を全角スペースでつないだ1行とコピーのボタンを出す
+- ランキング: 期間（全期間 / 対局のある年と今年 / 期間を指定。初期は今年）と名前（部分一致。全角・半角、大文字・小文字、ひらがな・カタカナを区別しない）で絞る。列は 順位・名前・累計pt・平均pt・対局数・トップ・今月（今月参加済み。ランキングの設定で出すときで、期間に今月が入るときだけ）。見出しで並べ替え（同じ値は順位の順）。順位は期間で集計したときのままで、名前で絞っても振り直さない
+- 今月まだの人（ランキングの設定で出すときだけ。出さないランキングでは `tab=notyet` を無視する）: 今年・選んだ四麻か三麻で `notPlayedThisMonth`。期間と名前の絞り込みは効かない。旧「ちのちゃん向け」シートと同じく、名前を全角スペースでつないだ1行とコピーのボタンを出す
 - 状態は URL のクエリ（`mode`・`year` か `from`/`to`・`q`・`tab`・`sort`・`desc`）に `history.replaceState` で持たせる。URL を渡せば同じ表を開ける。おかしい値は既定に戻す
 - JSON が 403・404（非公開・公開 ID の取り直し）か `id` が無いときは「見つかりません」と出す
 - noindex は `meta` と `robots.txt`（`Disallow: /`）。CSV などの書き出しは無い
@@ -235,6 +235,7 @@ DynamoDB のテーブルは `pk`/`sk` のまま、GSI は足さない。件数�
 | ランキングの閲覧（管理の画面で。雀魂アカウントの一覧を含む） | ○ | ○ |
 | ランキングの雀魂アカウントの指定・変更 | ○ | ○ |
 | ランキングの名前の変更 | ○ | ○ |
+| ランキングの設定の変更（今月の参加を出すか） | ○ | ○ |
 | ランキングの削除（非公開にする。データは消さない） | ○ | ― |
 | 候補の更新（雀魂への要求） | ○ | ○ |
 | 取り込み | ○ | ○ |

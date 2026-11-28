@@ -14,6 +14,7 @@ import {
   type LinkedAccount,
   type PendingAccount,
   type RankingAccount,
+  type RankingChanges,
   type Store,
 } from './store.ts';
 
@@ -82,14 +83,14 @@ export class MemoryStore implements Store {
     this.put(keys.rankingListEntry(r.id), { id: r.id, name: r.name, state: r.state });
   }
 
-  async updateRanking(id: string, changes: Partial<Pick<Ranking, 'name' | 'state'>>) {
+  async updateRanking(id: string, changes: RankingChanges) {
     const meta = this.get(keys.ranking(id));
     const entry = this.get(keys.rankingListEntry(id));
     if (!meta || !entry) throw new Error('ConditionalCheckFailed');
     for (const [k, v] of Object.entries(changes)) {
       if (v === undefined) continue;
       meta[k] = v;
-      entry[k] = v;
+      if (k === 'name' || k === 'state') entry[k] = v;
     }
   }
 

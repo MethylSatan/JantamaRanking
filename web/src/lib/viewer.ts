@@ -19,6 +19,8 @@ export interface RankingJson {
   version: 1;
   name: string;
   generatedAt: string;
+  /** 「今月」の列と「今月まだ」のタブを出すか（ランキングの設定。古い JSON には無い） */
+  showThisMonth: boolean;
   games: GameResult[];
 }
 
@@ -27,7 +29,7 @@ export function parseRankingJson(v: unknown): RankingJson {
   if (!o || typeof o !== 'object' || o.version !== 1 || typeof o.name !== 'string' || !Array.isArray(o.games)) {
     throw new Error('unexpected ranking json');
   }
-  return { version: 1, name: o.name, generatedAt: String(o.generatedAt ?? ''), games: o.games };
+  return { version: 1, name: o.name, generatedAt: String(o.generatedAt ?? ''), showThisMonth: o.showThisMonth === true, games: o.games };
 }
 
 export type Tab = 'ranking' | 'notyet';
@@ -58,8 +60,11 @@ export function defaultMode(games: GameResult[]): Mode {
   return games.some((g) => g.mode === '4p') || !games.some((g) => g.mode === '3p') ? '4p' : '3p';
 }
 
-/** URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は対局のある最新の年、順位の順） */
-export function stateFromQuery(params: URLSearchParams, games: GameResult[]): ViewState {
+/**
+ * URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は対局のある最新の年、順位の順）。
+ * 今月の参加を出さないランキングでは、今月まだの人のタブも今月の列での並べ替えも無い
+ */
+export function stateFromQuery(params: URLSearchParams, games: GameResult[], showThisMonth: boolean): ViewState {
   const m = params.get('mode');
   const mode: Mode = m === '4p' || m === '3p' ? m : defaultMode(games);
   const year = params.get('year');
@@ -79,8 +84,8 @@ export function stateFromQuery(params: URLSearchParams, games: GameResult[]): Vi
     mode,
     period,
     q: params.get('q') ?? '',
-    tab: params.get('tab') === 'notyet' ? 'notyet' : 'ranking',
-    sort: sort && SORT_KEYS.includes(sort) ? sort : 'rank',
+    tab: showThisMonth && params.get('tab') === 'notyet' ? 'notyet' : 'ranking',
+    sort: sort && SORT_KEYS.includes(sort) && (showThisMonth || sort !== 'thisMonth') ? sort : 'rank',
     desc: params.get('desc') === '1',
   };
 }
@@ -193,9 +198,9 @@ const MODES: Mode[] = ['4p', '3p'];
 
 /**
  * タブの一覧。年ごと（新しい順、四麻・三麻の順）→ 全期間 → 今月まだの人。
- * 対局の無い年・四麻か三麻は出さない。今月まだの人は、今年の対局があるときだけ
+ * 対局の無い年・四麻か三麻は出さない。今月まだの人は、今月の参加を出すランキングで、今年の対局があるときだけ
  */
-export function viewTabs(games: GameResult[], now: number): ViewTab[] {
+export function viewTabs(games: GameResult[], now: number, showThisMonth: boolean): ViewTab[] {
   const byMode = new Map(MODES.map((m) => [m, yearsOf(games, m)]));
   const tabs: ViewTab[] = [];
   for (const y of yearsOf(games)) {
@@ -206,6 +211,7 @@ export function viewTabs(games: GameResult[], now: number): ViewTab[] {
   for (const m of MODES) {
     if (byMode.get(m)!.length > 0) tabs.push({ id: `${m}-all`, mode: m, label: '全期間', patch: { mode: m, tab: 'ranking', period: { kind: 'all' } } });
   }
+  if (!showThisMonth) return tabs;
   const thisYear = Number(businessYear(now));
   for (const m of MODES) {
     if (byMode.get(m)!.includes(thisYear)) tabs.push({ id: `${m}-notyet`, mode: m, label: '今月まだ', patch: { mode: m, tab: 'notyet' } });

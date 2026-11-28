@@ -33,6 +33,9 @@ const base: ViewState = { mode: '4p', period: { kind: 'year', year: 2026 }, q: '
 test('ランキングの JSON の確認', () => {
   const ok = parseRankingJson({ version: 1, name: 'テスト', generatedAt: '2026-11-25T00:00:00Z', games: [] });
   assert.equal(ok.name, 'テスト');
+  // 古い JSON には今月の参加の設定が無い → 出さない
+  assert.equal(ok.showThisMonth, false);
+  assert.equal(parseRankingJson({ version: 1, name: 'x', showThisMonth: true, games: [] }).showThisMonth, true);
   assert.throws(() => parseRankingJson({ version: 2, name: 'x', games: [] }));
   assert.throws(() => parseRankingJson(null));
 });
@@ -50,17 +53,21 @@ test('四麻が無ければ三麻を既定にする', () => {
 });
 
 test('クエリと状態の行き来', () => {
-  const def = stateFromQuery(new URLSearchParams('id=abc'), games);
+  const def = stateFromQuery(new URLSearchParams('id=abc'), games, true);
   assert.deepEqual(def, base);
   assert.equal(queryFromState('abc', def), 'id=abc&mode=4p&year=2026');
 
   const s: ViewState = { mode: '3p', period: { kind: 'range', from: '2026-01-01', to: '' }, q: 'う', tab: 'notyet', sort: 'games', desc: true };
   const q = queryFromState('abc', s);
-  assert.deepEqual(stateFromQuery(new URLSearchParams(q), games), s);
+  assert.deepEqual(stateFromQuery(new URLSearchParams(q), games, true), s);
 
-  assert.deepEqual(stateFromQuery(new URLSearchParams('year=all'), games).period, { kind: 'all' });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('year=all'), games, true).period, { kind: 'all' });
+  // 今月の参加を出さないランキングでは、今月まだのタブと今月の列での並べ替えは既定に戻る
+  const off = stateFromQuery(new URLSearchParams('tab=notyet&sort=thisMonth'), games, false);
+  assert.equal(off.tab, 'ranking');
+  assert.equal(off.sort, 'rank');
   // おかしい値は既定に
-  const bad = stateFromQuery(new URLSearchParams('mode=5p&year=x&from=2026/1/1&sort=evil&tab=?'), games);
+  const bad = stateFromQuery(new URLSearchParams('mode=5p&year=x&from=2026/1/1&sort=evil&tab=?'), games, true);
   assert.deepEqual(bad, base);
 });
 
@@ -119,24 +126,26 @@ test('今月まだの人と1行の文', () => {
 test('既定の期間は対局のある最新の年。対局が無ければ全期間', () => {
   // 今年（2026）の対局が無いデータ
   const old = [games[0]!];
-  assert.deepEqual(stateFromQuery(new URLSearchParams('id=abc'), old).period, { kind: 'year', year: 2025 });
-  assert.deepEqual(stateFromQuery(new URLSearchParams('id=abc'), []).period, { kind: 'all' });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('id=abc'), old, true).period, { kind: 'year', year: 2025 });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('id=abc'), [], true).period, { kind: 'all' });
   // 三麻を選んだら、三麻の対局のある年
-  assert.deepEqual(stateFromQuery(new URLSearchParams('mode=3p'), games).period, { kind: 'year', year: 2026 });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('mode=3p'), games, true).period, { kind: 'year', year: 2026 });
 });
 
 test('下のタブ: 年ごと（四麻・三麻）→ 全期間 → 今月まだ。対局の無いものは出さない', () => {
   assert.deepEqual(
-    viewTabs(games, now).map((t) => t.id),
+    viewTabs(games, now, true).map((t) => t.id),
     ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all', '4p-notyet', '3p-notyet'],
   );
   // 今年の対局が無ければ、今年と今月まだのタブは無い
-  assert.deepEqual(viewTabs([games[0]!], now).map((t) => t.id), ['4p-2025', '4p-all']);
+  assert.deepEqual(viewTabs([games[0]!], now, true).map((t) => t.id), ['4p-2025', '4p-all']);
   // 三麻だけなら、四麻のタブは無い
-  assert.deepEqual(viewTabs([games[2]!], now).map((t) => t.id), ['3p-2026', '3p-all', '3p-notyet']);
-  assert.deepEqual(viewTabs([], now), []);
+  assert.deepEqual(viewTabs([games[2]!], now, true).map((t) => t.id), ['3p-2026', '3p-all', '3p-notyet']);
+  assert.deepEqual(viewTabs([], now, true), []);
+  // 今月の参加を出さないランキングでは、今月まだのタブは無い
+  assert.deepEqual(viewTabs(games, now, false).map((t) => t.id), ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all']);
   // タブを押した状態から、同じタブに戻る
-  for (const t of viewTabs(games, now)) assert.equal(currentTabId({ ...base, ...t.patch }), t.id);
+  for (const t of viewTabs(games, now, true)) assert.equal(currentTabId({ ...base, ...t.patch }), t.id);
   assert.equal(currentTabId({ ...base, period: { kind: 'range', from: '2026-01-01', to: '' } }), '');
 });
 

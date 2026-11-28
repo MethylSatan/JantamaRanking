@@ -36,6 +36,7 @@ const EXPECTED: Record<Operation, { admin: boolean; host: boolean }> = {
   viewRanking: { admin: true, host: true },
   setAccounts: { admin: true, host: true },
   rename: { admin: true, host: true },
+  editSettings: { admin: true, host: true },
   deleteRanking: { admin: true, host: false },
   refresh: { admin: true, host: true },
   import: { admin: true, host: true },

@@ -31,6 +31,7 @@ export const ACCOUNT_ALERT_COUNT = 32;
 const OP_LABELS: Record<string, string> = {
   createRanking: 'ランキングを作成',
   rename: '名前を変更',
+  setShowThisMonth: '今月の参加の表示を変更',
   deleteRanking: 'ランキングを削除（非公開）',
   addAccount: '雀魂アカウントを指定',
   removeAccount: '雀魂アカウントを外す',
@@ -67,6 +68,8 @@ export function logSummary(entry: LogEntry): string {
       return `「${String(d.from)}」→「${String(d.to)}」`;
     case 'createRanking':
       return `「${String(d.name)}」`;
+    case 'setShowThisMonth':
+      return d.to === true ? '出す' : '出さない';
     case 'addAccount':
     case 'removeAccount':
       if (d.byDisplayId === true) return '表示用 ID で指定';

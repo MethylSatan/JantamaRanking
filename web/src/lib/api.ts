@@ -180,6 +180,7 @@ export const api = {
   createRanking: (name: string) => call<RankingDetail>('POST', '/api/rankings', { name }),
   getRanking: (id: string) => call<RankingDetail>('GET', r(id)),
   renameRanking: (id: string, name: string) => call<RankingDetail>('PATCH', r(id), { name }),
+  setShowThisMonth: (id: string, showThisMonth: boolean) => call<RankingDetail>('PATCH', r(id), { showThisMonth }),
   deleteRanking: (id: string) => call<RankingDetail>('DELETE', r(id)),
   addAccount: (id: string, internalId: string) =>
     call<RankingDetail>('PUT', `${r(id)}/accounts/${encodeURIComponent(internalId)}`),

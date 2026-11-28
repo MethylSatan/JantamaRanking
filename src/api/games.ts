@@ -9,16 +9,18 @@ export interface RankingJson {
   version: 1;
   name: string;
   generatedAt: string;
+  /** 「今月」の列と「今月まだ」のタブを出すか（ランキングの設定） */
+  showThisMonth: boolean;
   /** 取り込み済みの対局の結果。終了時刻の順（同時刻は uuid の順） */
   games: GameResult[];
 }
 
-export function buildRankingJson(ranking: Pick<Ranking, 'name'>, states: GameState[], now: Date): RankingJson {
+export function buildRankingJson(ranking: Pick<Ranking, 'name' | 'showThisMonth'>, states: GameState[], now: Date): RankingJson {
   const games = states
     .filter((s): s is GameState & { result: GameResult } => s.state === 'imported' && s.result !== undefined)
     .map((s) => s.result)
     .sort((a, b) => a.endTime - b.endTime || (a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0));
-  return { version: 1, name: ranking.name, generatedAt: now.toISOString(), games };
+  return { version: 1, name: ranking.name, generatedAt: now.toISOString(), showThisMonth: ranking.showThisMonth === true, games };
 }
 
 /** ランキングの JSON を作り直して置く。削除（非公開）のランキングは JSON を消す */

@@ -156,6 +156,12 @@ label {
   margin-bottom: 0.75rem;
 }
 
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);

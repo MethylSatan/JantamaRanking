@@ -24,9 +24,13 @@ export interface Ranking {
   /** 公開の URL に使う、推測されない値（ランキング ID とは別） */
   publicId: string;
   state: RankingState;
+  /** 「今月」の列と「今月まだ」のタブを閲覧の画面に出すか。無ければ出さない */
+  showThisMonth?: boolean;
   createdBy: string;
   createdAt: string;
 }
+
+export type RankingChanges = Partial<Pick<Ranking, 'name' | 'state' | 'showThisMonth'>>;
 
 export type RankingSummary = Pick<Ranking, 'id' | 'name' | 'state'>;
 
@@ -134,8 +138,8 @@ export interface Job {
 export interface Store {
   getRanking(id: string): Promise<Ranking | undefined>;
   createRanking(ranking: Ranking): Promise<void>;
-  /** 名前・状態を変える。META と一覧用の項目を一緒に書く */
-  updateRanking(id: string, changes: Partial<Pick<Ranking, 'name' | 'state'>>): Promise<void>;
+  /** 名前・状態・設定を変える。名前・状態は META と一覧用の項目を一緒に書き、設定は META だけに書く */
+  updateRanking(id: string, changes: RankingChanges): Promise<void>;
   /** Admin 用。すべてのランキング */
   listAllRankings(): Promise<RankingSummary[]>;
   /** Host として付いているランキングの ID（逆向きの項目から） */
@@ -227,6 +231,7 @@ const rankingFromItem = (item: Record<string, any>): Ranking => ({
   name: item.name,
   publicId: item.publicId,
   state: item.state,
+  ...(item.showThisMonth !== undefined ? { showThisMonth: item.showThisMonth } : {}),
   createdBy: item.createdBy,
   createdAt: item.createdAt,
 });
@@ -309,22 +314,27 @@ export class DynamoStore implements Store {
     }));
   }
 
-  async updateRanking(id: string, changes: Partial<Pick<Ranking, 'name' | 'state'>>) {
-    const u = setExpression(changes);
-    if (u.empty) return;
-    const update = {
-      TableName: this.table,
-      UpdateExpression: u.expr,
-      ExpressionAttributeNames: u.names,
-      ExpressionAttributeValues: u.values,
-      ConditionExpression: 'attribute_exists(pk)',
+  async updateRanking(id: string, changes: RankingChanges) {
+    const update = (key: Record<string, string>, c: Record<string, unknown>) => {
+      const u = setExpression(c);
+      if (u.empty) return [];
+      return [{
+        Update: {
+          TableName: this.table,
+          Key: key,
+          UpdateExpression: u.expr,
+          ExpressionAttributeNames: u.names,
+          ExpressionAttributeValues: u.values,
+          ConditionExpression: 'attribute_exists(pk)',
+        },
+      }];
     };
-    await this.doc.send(new TransactWriteCommand({
-      TransactItems: [
-        { Update: { ...update, Key: keys.ranking(id) } },
-        { Update: { ...update, Key: keys.rankingListEntry(id) } },
-      ],
-    }));
+    const items = [
+      ...update(keys.ranking(id), changes),
+      ...update(keys.rankingListEntry(id), { name: changes.name, state: changes.state }),
+    ];
+    if (items.length === 0) return;
+    await this.doc.send(new TransactWriteCommand({ TransactItems: items }));
   }
 
   async listAllRankings() {
