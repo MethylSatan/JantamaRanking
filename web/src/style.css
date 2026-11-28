@@ -4,7 +4,7 @@
   --bg: #ffffff;
   --card: #f6f8fa;
   --border: #d0d7de;
-  --accent: #5865f2;
+  --accent: #4752c4;
   --accent-fg: #ffffff;
   --error: #b00020;
   --warning-bg: #fff8c5;
@@ -19,6 +19,8 @@
     --bg: #0d1117;
     --card: #161b22;
     --border: #30363d;
+    --accent: #8b95ff;
+    --accent-fg: #0d1117;
     --error: #ff7b72;
     --warning-bg: #3b2e00;
     --success: #3fb950;
@@ -93,6 +95,23 @@ button {
   background: var(--card);
   color: var(--fg);
   cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+:is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea,
+a {
+  touch-action: manipulation;
 }
 
 button:disabled {
@@ -311,19 +330,6 @@ form.inline,
   }
 }
 
-/* 閲覧の画面（ranking.html） */
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  align-items: flex-end;
-  margin: 0.75rem 0;
-}
-
-.filters label {
-  margin-bottom: 0;
-}
-
 select {
   font: inherit;
   padding: 0.35rem 0.5rem;
@@ -333,59 +339,216 @@ select {
   color: var(--fg);
 }
 
-.segmented {
-  display: inline-flex;
+/* 閲覧の画面（ranking.html）: 上に固定したヘッダーと操作のバー、その下に表。表の見出しの行も固定する */
+.v-gut {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
 }
 
-.segmented button {
+.v-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.v-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+}
+
+.v-title-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+}
+
+.v-title h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.v-updated {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v-menu-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-right: -0.5rem;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.v-menu {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 0.25rem);
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  min-width: 13rem;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.v-menu-site {
+  margin: 0;
+  padding: 0.4rem 0.75rem 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.v-menu a {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.v-menu a:hover {
+  background: var(--card);
+}
+
+.v-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+.v-seg {
+  display: inline-flex;
+  flex: none;
+}
+
+.v-seg button {
   border-radius: 0;
 }
 
-.segmented button:first-child {
+.v-seg button:first-child {
   border-radius: 6px 0 0 6px;
 }
 
-.segmented button:last-child {
+.v-seg button:last-child {
   border-radius: 0 6px 6px 0;
   border-left: none;
 }
 
-.segmented button.active {
+.v-seg button[aria-pressed='true'] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-fg);
 }
 
-.table-wrap {
-  overflow-x: auto;
+.v-controls .v-ctl {
+  height: 2.15rem;
+  min-width: 0;
 }
 
-table.ranking th,
-table.ranking td {
-  vertical-align: middle;
+.v-controls select.v-ctl {
+  flex: none;
+}
+
+.v-search {
+  flex: 1 1 7rem;
+}
+
+.v-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.v-chip {
+  flex: none;
+  height: 2.15rem;
   white-space: nowrap;
 }
 
-table.ranking td.name {
-  white-space: normal;
-  word-break: break-all;
-  min-width: 6rem;
+.v-chip[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 
-table.ranking .num {
+.v-scope {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.35;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.v-main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0 max(1rem, env(safe-area-inset-right, 0px)) 3rem max(1rem, env(safe-area-inset-left, 0px));
+}
+
+.v-empty {
+  padding-block: 1.5rem;
+  margin: 0;
+}
+
+.v-table th,
+.v-table td {
+  vertical-align: middle;
+  white-space: nowrap;
+  padding: 0.55rem 0.4rem;
+}
+
+.v-table thead th {
+  position: sticky;
+  top: var(--bar-h, 6rem);
+  z-index: 4;
+  background: var(--bg);
+  border-bottom: none;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+.v-table td.name {
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.v-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-table.ranking .center {
+.v-table .center {
   text-align: center;
 }
 
-table.ranking tbody tr:nth-child(even) {
+.v-table tbody tr:nth-child(even) td {
   background: var(--card);
 }
 
-th button.sort {
+.v-sort {
   border: none;
   background: none;
   padding: 0;
@@ -394,40 +557,50 @@ th button.sort {
   white-space: nowrap;
 }
 
-th button.sort .arrow {
+.v-arrow {
   display: inline-block;
-  width: 1em;
-  font-size: 0.75em;
+  width: 0.9em;
+  font-size: 0.7em;
   color: var(--accent);
 }
 
-.joined {
-  margin: 0.5rem 0;
-  word-break: break-all;
+.v-copyline {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.v-copyline p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.v-copyline button {
+  flex: none;
+}
+
+.v-copied {
+  min-height: 1.5em;
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
 }
 
 @media (max-width: 40rem) {
-  table.ranking {
-    font-size: 0.85rem;
+  .v-table {
+    font-size: 0.875rem;
   }
 
-  table.ranking th,
-  table.ranking td {
-    padding: 0.4rem 0.15rem;
+  .v-table th,
+  .v-table td {
+    padding: 0.5rem 0.25rem;
   }
 
-  /* 見出しは折り返して、列の幅を数字に合わせる */
-  table.ranking th,
-  th button.sort {
-    white-space: normal;
-  }
-
-  th button.sort .arrow {
-    width: auto;
-  }
-
-  table.ranking td.name {
-    min-width: 4rem;
+  /* スマホでは平均pt とトップを隠し、横にはみ出さないようにする */
+  .v-table .v-wide {
+    display: none;
   }
 }
 

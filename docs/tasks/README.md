@@ -40,6 +40,7 @@
 | [033](033-first-refresh-interval-again.md) | 初めての候補の更新の間隔を見直す（023 から分けた） | 023 | done |
 | [034](034-architecture-diagram.md) | 全体像の図を新しい方式に直す | 004 | done |
 | [035](035-cred-refresh-procedure.md) | 認証情報の取り直しの手順を一か所にまとめる | 009 | done |
+| [036](036-ui-redesign.md) | 画面の全面見直し（構成から作り直す。色合いは後） | 026、027、004 | doing |
 
 ## 新しいタスクの作り方
 - ファイル名は `NNN-短い名前.md`（連番）。この表にも行を足す
