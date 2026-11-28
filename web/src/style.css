@@ -543,6 +543,7 @@ select {
 }
 
 .v-sort {
+  position: relative;
   border: none;
   background: none;
   padding: 0;
@@ -551,11 +552,22 @@ select {
   white-space: nowrap;
 }
 
+/* 矢印は幅を取らない（見出しの文字を、列の中身の端とそろえる）。数字の列は文字の左、ほかは右に出す */
 .v-arrow {
-  display: inline-block;
-  width: 0.9em;
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  margin-left: 0.1em;
   font-size: 0.7em;
   color: var(--accent);
+}
+
+.v-table th.num .v-arrow {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 0.1em;
 }
 
 .v-copyline {
