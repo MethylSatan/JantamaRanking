@@ -55,6 +55,7 @@ UI/UX の指針（Vercel の Web Interface Guidelines と、見た目の設計�
 - 残り: 配色
 - 「対象外」「外した対局」を「除外」にそろえた（`docs/decisions.md` 2026-11-29「「対象外」を「除外」に」）。タブ名が変わったので、タブの写るヘルプの画像（`candidates`・`settings`）を撮り直した
 - ユーザーの指示で、管理の画面の「候補」のタブを「牌譜取り込み」にした（中の「候補を更新」「新しい候補」はそのまま）。タブの写るヘルプの画像を撮り直した
-- 配色を決めた（`docs/decisions.md` 2026-11-29「配色」）。ちのさんの固定ポストの画像から色を拾い、3案を1枚のモック（Claude の Artifact、非公開）で比べ、ユーザーが「紺のヘッダー」の明るい表示を選んだ。色の変数（`web/src/style.css`・`web/public/site.css`）に `--head-bg` などヘッダー用と `--gold` などを足し、ヘッダー・下のタブ・表の見出し・1位の印（`.v-rank1`）・新しい候補の件数に当てた。`theme-color` も紺に
+- 配色を決めた（`docs/decisions.md` 2026-11-29「配色」）。ちのさんの固定ポストの画像から色を拾い、3案を1枚のモック（Claude の Artifact、非公開）で比べ、ユーザーが「紺のヘッダー」の明るい表示を選んだ。色の変数（`web/src/style.css`・`web/public/site.css`）に `--head-bg` などヘッダー用と `--gold` などを足し、ヘッダー・下のタブ・表の見出し・新しい候補の件数に当てた。`theme-color` も紺に
 - 確かめた（`npm run dev` を 5180 番で立て、Playwright で架空のデータ）: 閲覧・ログイン・申請・牌譜取り込み・設定を明るい表示と暗い表示で、トップと使い方を 375px（明るい）と 1280px（暗い）で。横にはみ出さない
 - ヘルプの画像を撮り直した。今回は撮影のスクリプトを `local/uicheck/help-shots.ts`（gitignore 済み）に残した（`node local/uicheck/help-shots.ts <URL の起点> <出力先> [dark]`）
+- ユーザーの指摘で、1位の金の丸い印（`.v-rank1`）をやめた。閲覧の画面の画像（`viewer`・`viewer-games`）を撮り直した

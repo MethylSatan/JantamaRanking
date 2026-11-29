@@ -1263,14 +1263,8 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-.v-rank1 {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.6em;
-  height: 1.6em;
-  border-radius: 50%;
-  background: var(--gold);
-  color: var(--gold-ink);
+.v-games td.v-top {
+  color: var(--accent);
   font-weight: 700;
 }
 
