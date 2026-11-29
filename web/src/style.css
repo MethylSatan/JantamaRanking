@@ -1061,6 +1061,11 @@ select {
   color: var(--muted);
 }
 
+/* 見出しは中身とそろえる（文字の列は左、数字の列は右） */
+.v-table th {
+  text-align: left;
+}
+
 .v-table th,
 .v-table td {
   vertical-align: middle;
@@ -1197,14 +1202,6 @@ select {
 /* 対局のタブ */
 .v-games tbody tr:nth-child(even) td {
   background: none;
-}
-
-.v-games th {
-  text-align: left;
-}
-
-.v-games th.num {
-  text-align: right;
 }
 
 .v-games td.v-num {
