@@ -76,7 +76,7 @@ Admin・Host の認証: Cognito のユーザープール ← Discord（OIDC の 
 | 画面 | Vite + TypeScript + Preact（`docs/decisions.md` 2026-11-20「言語と画面の技術」）。ページごとの入口（管理は `admin.html`、閲覧は `ranking.html`）。Admin・Host 向け: 雀魂アカウント（複数可）の指定 → 候補の対局の一覧 → 取り込む対局を選ぶ（下の「管理の画面」）。Viewer 向け: ランキングと対局の一覧 |
 | API（Lambda） | 候補の更新（雀魂から一覧を取る）、取り込み（選んだ対局の中身を取り、結果を保存し、ランキングを作り直す）、取り込み済みの対局をランキングから除外する操作 |
 | 定期取得 | 1日1回程度、登録した雀魂アカウントの候補を更新する。一覧は種類ごとに最新50件なので、上限に達する前に取りこぼさないため |
-| 認証情報 | システム用の雀魂アカウントの `code` / `uid`（と端末 ID）。取り直しはタスク 009 |
+| 認証情報 | システム用の雀魂アカウントの `code` / `uid`（と端末 ID）。切れたときに取り直す（`docs/deploy.md`「雀魂の認証情報の取り直し」） |
 | ログイン | Admin・Host は Discord でログインする（メールとパスワードは使わない）。Discord を Cognito の OIDC の IdP にし、画面は Cognito の Hosted UI（`jantama-ranking-auth.methylsatan.com`）へ移って認可コード＋PKCE でトークンを受け取る。Discord を持つ人なら誰でもログインでき、本人が申請して Admin が承認する（下の「付け外しの流れ」）。pre sign-up のトリガーは、利用者が50人に達したら新しい人を断る。スコープは `openid identify`（メールは求めない）。Admin かどうかは Cognito のグループ（`admins`）で持つ。操作ログには Cognito の `sub` を書き、Discord の ID・表示名との対応は別に持つ（本人の依頼で消せるように）。主催者の本人確認は行わない。権限は下の「権限」（`docs/decisions.md` 2026-11-20「ログインの方式」） |
 | Terraform | `infra/`。状態は `methylsatan-tfstate` の `jantama-ranking/terraform.tfstate`。Route 53 のゾーン、証明書（us-east-1）、GitHub の OIDC プロバイダーは word-flashcard のものを `data` で参照する。リソースの一覧・手順・OAC の注意は `docs/deploy.md` |
 
@@ -457,7 +457,7 @@ pt は雀魂がサーバーで計算した値（`total_point`）で、GAS は計
   3. `oauth2Auth`（`type=21`、`code`=Token、`uid`=ID）→ `access_token`（36文字。毎回変わる）→ `oauth2Check` → `oauth2Login`（`client_version: {resource, package}`、`tag="jp"` など）
   4. 2本目の接続 `jpgsbk` では、`requestConnection`（`type=2`、`route_id="jp-2"`、項目6 = `"Web"`）→ `prepareLogin`（`access_token`）を送る
   - Node だけでも、保存した `code` / `uid` と項目6で、ログインから牌譜の取得まで通る。Yostar の HTTP API を Node から呼ぶ必要はない
-  - Yostar の Token は端末ごとに管理されている（`/user/device-list`・`/user/remove-device`）。期限切れ（`100403`）になることもある。有効期間はタスク 009 で計測中
+  - Yostar の Token は端末ごとに管理されている（`/user/device-list`・`/user/remove-device`）。期限切れ（`100403`）になることもある。有効期間は計測していない（取得から 3.8 日は通った。`docs/decisions.md` 2026-11-30「認証情報の有効期間は計測しない」）
   - WebGL 版は、旧クライアントの liqi.json にない項目を送る（`oauth2Login` の `device` の中の `device_id` など）。WebGL 版の定義には載っていて、記録済みの要求はすべてバイト単位で再現できた
 - 他人を指定できる主な要求: `searchAccountByEid`（表示 ID → 内部 ID）、`fetchAccountInfoExtra(account_id, category, type)`（`category` 1=四麻/2=三麻、`type` 1=段位戦/2=友人戦。最新50件、2024-08 ごろ以降）
   - `fetchAccountInfoExtra` は、件数が50件に届かなくても 2024-08 ごろより前の記録を返さない（2026-11-20 に、本人の牌譜画面と比べて確認）。本人の一覧（`fetchGameRecordList` / `fetchNextGameRecordList`。相手を指定できない）は、それより前まで遡れる。新しい主催者の過去分は、今は取り込まない（`docs/decisions.md` 2026-11-30「新しい主催者の過去分は取り込まない」）

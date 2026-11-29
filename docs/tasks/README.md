@@ -13,7 +13,7 @@
 | [006](006-collect-by-operator-account.md) | システム用の雀魂アカウントでの牌譜回収ツールの実装 | 005、007、011、016、017 | done |
 | [007](007-l2-login-investigation.md) | Node から直接ログインする方法（L2）の調査 | 005 | done |
 | [008](008-web-service-design.md) | セルフサービスの Web サービスの構成検討 | 007 | done |
-| [009](009-credential-lifetime.md) | システム用の雀魂アカウントの認証情報の有効期間と取り直し方 | 007 | doing |
+| [009](009-credential-lifetime.md) | システム用の雀魂アカウントの認証情報の有効期間と取り直し方（有効期間は計測しないと決定） | 007 | done |
 | [010](010-aws-infra.md) | AWS 基盤（Terraform とデプロイ） | 008、011 | done |
 | [011](011-lambda-majsoul-connectivity.md) | Lambda から雀魂に接続できるかの確認 | 007、008 | done |
 | [012](012-ranking-rules.md) | 集計ルールの移植 | 003 | done |
