@@ -365,7 +365,7 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
       <tbody>
         {rows.map((r) => (
           <tr key={r.key}>
-            <td class="num">{r.rank}</td>
+            <td class="num">{r.rank === 1 ? <span class="v-rank1">1</span> : r.rank}</td>
             <td class="name">{r.name}</td>
             <td class="num">{formatPt(r.totalPt)}</td>
             <td class="num v-wide">{formatPt(r.avgPt)}</td>
@@ -427,7 +427,7 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   );
   const cells = (p: { rank: number; name: string; score: number; pt: number }, extra?: ComponentChildren) => (
     <>
-      <td class={`num${p.rank === 1 ? ' v-top' : ''}`}>{p.rank}</td>
+      <td class="num">{p.rank === 1 ? <span class="v-rank1">1</span> : p.rank}</td>
       <td class="name">
         {p.name}
         {extra}
