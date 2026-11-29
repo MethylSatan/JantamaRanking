@@ -146,7 +146,7 @@ DynamoDB のテーブルは `pk`/`sk` のまま、GSI は足さない。件数�
 - 雀魂アカウントの指定で、ランキングの雀魂アカウントが32件以上になったら、CloudWatch Logs に `[通知]` を出す（上限は設けない）
 
 ### 管理の画面
-`web/`（Vite の root）。入口は `web/admin.html`（閲覧は `web/ranking.html`。下の節）、出力は `dist/web/`。`web/public/` の `index.html`・`privacy.html`・`help.html`（使い方。画像は `help/`）・`robots.txt` はそのままコピーする。
+`web/`（Vite の root）。入口は `web/admin.html`（閲覧は `web/ranking.html`。下の節）、出力は `dist/web/`。`web/public/` の `index.html`（トップ）・`privacy.html`・`help.html`（使い方。画像は `help/`）・`site.css`（この3ページの共通の見た目。上に1行のヘッダー、色は画面と同じ値）・`robots.txt` はそのままコピーする。
 
 | ファイル | 内容 |
 |---|---|
