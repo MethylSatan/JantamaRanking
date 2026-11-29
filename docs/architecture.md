@@ -460,7 +460,7 @@ pt は雀魂がサーバーで計算した値（`total_point`）で、GAS は計
   - Yostar の Token は端末ごとに管理されている（`/user/device-list`・`/user/remove-device`）。期限切れ（`100403`）になることもある。有効期間はタスク 009 で計測中
   - WebGL 版は、旧クライアントの liqi.json にない項目を送る（`oauth2Login` の `device` の中の `device_id` など）。WebGL 版の定義には載っていて、記録済みの要求はすべてバイト単位で再現できた
 - 他人を指定できる主な要求: `searchAccountByEid`（表示 ID → 内部 ID）、`fetchAccountInfoExtra(account_id, category, type)`（`category` 1=四麻/2=三麻、`type` 1=段位戦/2=友人戦。最新50件、2024-08 ごろ以降）
-  - `fetchAccountInfoExtra` は、件数が50件に届かなくても 2024-08 ごろより前の記録を返さない（2026-11-20 に、本人の牌譜画面と比べて確認）。本人の一覧（`fetchGameRecordList` / `fetchNextGameRecordList`。相手を指定できない）は、それより前まで遡れる。新しい主催者の過去分の扱いはタスク 018
+  - `fetchAccountInfoExtra` は、件数が50件に届かなくても 2024-08 ごろより前の記録を返さない（2026-11-20 に、本人の牌譜画面と比べて確認）。本人の一覧（`fetchGameRecordList` / `fetchNextGameRecordList`。相手を指定できない）は、それより前まで遡れる。新しい主催者の過去分は、今は取り込まない（`docs/decisions.md` 2026-11-30「新しい主催者の過去分は取り込まない」）
 
 ## 既知の注意点
 - 雀魂側のプロトコル・バージョン変更で動かなくなりうる（`majsoul.js` は 2024-11 の修正が最後）
