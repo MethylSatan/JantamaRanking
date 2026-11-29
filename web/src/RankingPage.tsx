@@ -1,4 +1,4 @@
-// ランキングの画面: 候補 / 取り込み済み / 除外した対局 / 操作ログ / 設定。タブは URL（#/r/<ID>/<タブ>）に入れる。
+// ランキングの画面: 牌譜取り込み（候補）/ 取り込み済み / 除外した対局 / 操作ログ / 設定。タブは URL（#/r/<ID>/<タブ>）に入れる。
 // 上はヘッダーとタブ、下に固定したバー（結果・進み具合と、選んだ対局への操作）。
 // 時間のかかる操作（候補の更新・取り込み・作り直し）は処理（ジョブ）になるので、終わるまで進み具合を出す。
 
@@ -29,7 +29,7 @@ import { AdminHeader } from './AdminHeader.tsx';
 
 export type Tab = GameListState | 'logs' | 'settings';
 const TABS: [Tab, string][] = [
-  ['candidate', '候補'],
+  ['candidate', '牌譜取り込み'],
   ['imported', '取り込み済み'],
   ['excluded', '除外した対局'],
   ['logs', '操作ログ'],
@@ -590,7 +590,7 @@ function SettingsTab(s: Shared) {
                 e.preventDefault();
                 const p = choices.find((c) => c.internalId === picked);
                 if (!p) return;
-                if (await run(() => api.addAccount(ranking.id, p.internalId), `「${p.name}」を指定しました。「候補」のタブで候補を更新してください。`)) {
+                if (await run(() => api.addAccount(ranking.id, p.internalId), `「${p.name}」を指定しました。「牌譜取り込み」のタブで候補を更新してください。`)) {
                   setPicked('');
                 }
               }}
@@ -618,7 +618,7 @@ function SettingsTab(s: Shared) {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const id = displayId.trim();
-                  if (await run(() => api.addAccountByDisplayId(ranking.id, id), '指定しました。「候補」のタブで候補を更新してください。')) {
+                  if (await run(() => api.addAccountByDisplayId(ranking.id, id), '指定しました。「牌譜取り込み」のタブで候補を更新してください。')) {
                     setDisplayId('');
                     setById(false);
                   }
