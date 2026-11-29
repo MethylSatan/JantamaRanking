@@ -131,9 +131,19 @@ const selfName = (list: CandidateList): string | undefined =>
  */
 async function saveList(deps: JobDeps, list: CandidateList): Promise<string[]> {
   const internalId = String(list.accountId);
-  const warnings = listWarnings(await deps.store.listCandidates(internalId), list.all);
-  await deps.store.putCandidates(internalId, list.all);
-  await deps.store.markRefreshed(internalId, deps.now().toISOString(), selfName(list));
+  const before = await deps.store.listCandidates(internalId);
+  const warnings = listWarnings(before, list.all);
+  // 初めて出た対局に、この更新の時刻を付ける（画面の「新」の印）。前からある対局は前の値のまま
+  const at = deps.now().toISOString();
+  const seen = new Map(before.map((g) => [g.uuid, g.firstSeenAt]));
+  await deps.store.putCandidates(
+    internalId,
+    list.all.map((g) => {
+      const first = seen.has(g.uuid) ? seen.get(g.uuid) : at;
+      return first === undefined ? g : { ...g, firstSeenAt: first };
+    }),
+  );
+  await deps.store.markRefreshed(internalId, at, selfName(list));
   return warnings;
 }
 

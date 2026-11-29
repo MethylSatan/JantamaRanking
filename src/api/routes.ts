@@ -163,19 +163,30 @@ const accountAlert = async (ctx: Context, ranking: Ranking) => {
   if (n >= ACCOUNT_ALERT_COUNT) console.log(`[通知] ランキング ${ranking.id} の雀魂アカウントが ${n} 件になった`);
 };
 
+/** 一覧の1行に、新しい候補の数と最後の候補の更新の時刻を付ける（削除したランキングには付けない） */
+const withCandidates = async (store: Store, r: RankingSummary) => {
+  if (r.state === 'deleted') return r;
+  const [games, accounts] = await Promise.all([mergedCandidates(store, r.id), store.listAccounts(r.id)]);
+  const times = await Promise.all(accounts.map(async (a) => (a.internalId ? (await store.getMajsoul(a.internalId))?.lastRefreshedAt : undefined)));
+  const last = times.filter((t): t is string => t !== undefined).sort().at(-1);
+  return { ...r, newCandidates: games.filter((g) => g.fresh).length, ...(last ? { lastRefreshedAt: last } : {}) };
+};
+
 const listRankings: Handler = async (ctx) => {
   const { store } = ctx.deps;
   if (isAdmin(ctx.user)) {
     // 管理人には雀魂アカウントの数も返す（多いランキングに印を出す）
     const rankings = await Promise.all(
-      (await store.listAllRankings()).map(async (r) => ({ ...r, accountCount: (await store.listAccounts(r.id)).length })),
+      (await store.listAllRankings()).map(async (r) => ({ ...(await withCandidates(store, r)), accountCount: (await store.listAccounts(r.id)).length })),
     );
     return { status: 200, body: { rankings } };
   }
   const ids = await ctx.deps.store.listRankingIdsForUser(ctx.user.sub);
-  const rankings = (await Promise.all(ids.map((id) => store.getRanking(id))))
-    .filter((r): r is Ranking => r !== undefined)
-    .map(summary);
+  const rankings = await Promise.all(
+    (await Promise.all(ids.map((id) => store.getRanking(id))))
+      .filter((r): r is Ranking => r !== undefined)
+      .map((r) => withCandidates(store, summary(r))),
+  );
   return { status: 200, body: { rankings } };
 };
 
@@ -377,7 +388,9 @@ const exclude: Handler = async (ctx, [id, uuid]) => {
   const { store } = ctx.deps;
   const current = await store.getGameState(ranking.id, uuid!);
   if (current?.state === 'excluded') return { status: 200, body: { game: current } };
-  if (!current && !(await mergedCandidates(store, ranking.id)).some((g) => g.uuid === uuid)) {
+  // ランキングから外せるのは取り込み済みの対局だけ。候補は取り込まずに置いておく
+  if (!current) {
+    if ((await mergedCandidates(store, ranking.id)).some((g) => g.uuid === uuid)) throw new HttpError(400, 'only imported games can be removed');
     throw new HttpError(404, 'game not found');
   }
   const game = {
@@ -388,12 +401,12 @@ const exclude: Handler = async (ctx, [id, uuid]) => {
     changedAt: ctx.deps.now().toISOString(),
   };
   await store.putGameState(ranking.id, game);
-  await log(ctx, ranking.id, via, 'exclude', uuid, { from: current?.state ?? 'candidate' });
-  if (current?.state === 'imported') await publishRanking(ctx.deps, ranking);
+  await log(ctx, ranking.id, via, 'exclude', uuid, { from: current.state });
+  await publishRanking(ctx.deps, ranking);
   return { status: 200, body: { game } };
 };
 
-// 戻す。結果を持っていれば取り込み済みに、無ければ候補に
+// 戻す。結果を持っていれば取り込み済みに、無ければ候補に（結果が無いのは、候補を対象外にできたころの項目）
 const restore: Handler = async (ctx, [id, uuid]) => {
   const { via, ranking } = await authorize(ctx.user, 'exclude', id!, ctx.deps.store);
   const { store } = ctx.deps;

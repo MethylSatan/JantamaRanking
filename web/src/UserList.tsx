@@ -68,7 +68,6 @@ export function UserList({ onLoginRequired }: { onLoginRequired: () => void }) {
       <p>
         <a href="#/">← ランキングの一覧</a>
       </p>
-      <h1>利用者</h1>
       {error && <p class="error">{error}</p>}
       {message && <p class="success">{message}</p>}
       {users === null && !error && <p>読み込んでいます…</p>}

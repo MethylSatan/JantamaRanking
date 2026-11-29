@@ -74,8 +74,11 @@ export interface MajsoulAccount {
   name?: string;
 }
 
-/** 候補の対局（雀魂アカウントごと）。形は collector の Candidate のまま */
-export type CandidateGame = Candidate;
+/** 候補の対局（雀魂アカウントごと）。形は collector の Candidate に、初めて一覧に出た候補の更新の時刻を足したもの */
+export type CandidateGame = Candidate & {
+  /** 初めて一覧に出た候補の更新の時刻（その雀魂アカウントの lastRefreshedAt と同じ値）。この項目を足す前に保存したものには無い */
+  firstSeenAt?: string;
+};
 
 export type GameStateKind = 'imported' | 'excluded';
 

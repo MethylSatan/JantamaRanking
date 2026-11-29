@@ -49,7 +49,14 @@ export interface HostView {
 }
 
 /** 管理人の一覧では、雀魂アカウントの数が付く */
-export type RankingListItem = RankingSummary & { accountCount?: number };
+export type RankingListItem = RankingSummary & {
+  /** 管理人にだけ来る */
+  accountCount?: number;
+  /** 最後の候補の更新で新しく出た候補の数（削除したランキングには無い） */
+  newCandidates?: number;
+  /** 雀魂アカウントの最後の候補の更新のうち、一番新しい時刻 */
+  lastRefreshedAt?: string;
+};
 
 /** ランキングの雀魂アカウント。内部 ID か、表示用 ID で指定してまだ確かめていない仮の項目（pendingId）。表示用 ID は来ない */
 export interface AccountView {
@@ -110,6 +117,7 @@ export function errorMessage(status: number, detail: string): string {
       if (detail === 'invalid account id') return '雀魂の ID は数字で入れてください。';
       if (detail.startsWith('not candidates')) return '候補にない対局が含まれています。一覧を読み直してください。';
       if (detail.startsWith('at most')) return '一度に取り込めるのは100件までです。';
+      if (detail === 'only imported games can be removed') return 'ランキングから外せるのは、取り込み済みの対局だけです。';
       return `入力に誤りがあります（${detail}）。`;
     case 401:
       return 'ログインしてください。';

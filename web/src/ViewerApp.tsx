@@ -8,11 +8,16 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { formatDateTime, formatPt, modeLabel } from './lib/format.ts';
 import {
   currentTabId,
+  gameGroups,
   includesThisMonth,
+  isGameSort,
   joinNames,
   nextSort,
   notYetRows,
+  paifuUrl,
   parseRankingJson,
+  periodLabel,
+  playerRows,
   queryFromState,
   rankingRows,
   stateFromQuery,
@@ -205,7 +210,7 @@ function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewSt
       <Header
         title={data.name}
         updated={data.generatedAt ? `${formatDateTime(data.generatedAt)} 更新` : undefined}
-        onRange={() => setView({ tab: 'ranking', period: { kind: 'range', from: '', to: '' } })}
+        onRange={() => setView({ tab: view.tab === 'games' ? 'games' : 'ranking', period: { kind: 'range', from: '', to: '' } })}
         actions={
           !notYet && (
             <button type="button" class="v-icon-button" aria-label="名前で絞り込む" aria-pressed={showSearch} onClick={toggleSearch}>
@@ -261,7 +266,13 @@ function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewSt
         )}
       </Header>
       <main class="v-main">
-        {notYet ? <NotYet data={data} view={view} now={now} /> : <RankingTable data={data} view={view} now={now} setView={setView} />}
+        {notYet ? (
+          <NotYet data={data} view={view} now={now} />
+        ) : view.tab === 'games' ? (
+          <Games data={data} view={view} setView={setView} />
+        ) : (
+          <RankingTable data={data} view={view} now={now} setView={setView} />
+        )}
       </main>
       {tabs.length > 0 && <TabBar tabs={tabs} current={currentTabId(view)} onSelect={(t) => setView(t.patch)} />}
     </>
@@ -317,7 +328,8 @@ function TabBar({ tabs, current, onSelect }: { tabs: ViewTab[]; current: string;
 function RankingTable({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
   // 今月の参加を出さないランキングと、過去の年など期間に今月が入らないときは「今月」の列を出さない（その列で並べていたら順位の順に戻す）
   const showMonth = data.showThisMonth && includesThisMonth(view.period, now);
-  const v = !showMonth && view.sort === 'thisMonth' ? { ...view, sort: 'rank' as const, desc: false } : view;
+  // 対局のタブの並べ方（スコア・pt）で来たときも、順位の順に戻す
+  const v = (!showMonth && view.sort === 'thisMonth') || isGameSort(view.sort) ? { ...view, sort: 'rank' as const, desc: false } : view;
   const rows = useMemo(() => rankingRows(data.games, v, now), [data, v.mode, v.period, v.q, v.sort, v.desc, now]);
 
   const header = (key: SortKey, label: string, cls = '') => {
@@ -368,6 +380,119 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
         ))}
       </tbody>
     </table>
+  );
+}
+
+/**
+ * 対局のタブ（旧シートの Results に当たる）。1行は1対局の1人分。
+ * 日時の順では対局ごとに見出しの行を入れ、日時と牌譜のリンクはそこに1回だけ出す。
+ * スコア・pt の順では1人ずつ並べ、日時と牌譜は各行に出す（スマホでは名前の下）
+ */
+function Games({ data, view, setView }: { data: RankingJson; view: ViewState; setView: (p: Partial<ViewState>) => void }) {
+  const byRow = isGameSort(view.sort);
+  const groups = useMemo(() => gameGroups(data.games, view), [data, view.mode, view.period, view.q]);
+  const rows = useMemo(() => (byRow ? playerRows(data.games, view) : []), [data, view.mode, view.period, view.q, view.sort, view.desc]);
+  const q = view.q.trim();
+  const scope = (
+    <p class="v-scope">
+      {periodLabel(view.period)}の{modeLabel(view.mode)}の対局（{groups.length}局）
+    </p>
+  );
+  if (groups.length === 0) {
+    return (
+      <>
+        {scope}
+        <p class="v-empty">{q ? `「${q}」に合う人がいません。` : 'この期間の対局はありません。'}</p>
+      </>
+    );
+  }
+
+  const header = (key: SortKey, label: string) => {
+    const active = view.sort === key;
+    return (
+      <th class="num" aria-sort={active ? (view.desc ? 'descending' : 'ascending') : 'none'}>
+        <button type="button" class="v-sort" onClick={() => setView(active ? { desc: !view.desc } : { sort: key, desc: true })}>
+          {label}
+          <span class="v-arrow" aria-hidden="true">
+            {active ? (view.desc ? '▼' : '▲') : ''}
+          </span>
+        </button>
+      </th>
+    );
+  };
+  const paifu = (uuid: string) => (
+    <a href={paifuUrl(uuid)} target="_blank" rel="noopener">
+      牌譜
+    </a>
+  );
+  const cells = (p: { rank: number; name: string; score: number; pt: number }, extra?: ComponentChildren) => (
+    <>
+      <td class={`num${p.rank === 1 ? ' v-top' : ''}`}>{p.rank}</td>
+      <td class="name">
+        {p.name}
+        {extra}
+      </td>
+      <td class="num">{p.score.toLocaleString('ja-JP')}</td>
+      <td class={`num${p.pt < 0 ? ' v-minus' : ''}`}>{formatPt(p.pt)}</td>
+    </>
+  );
+
+  return (
+    <>
+      {scope}
+      {byRow && (
+        <div class="v-sortbar">
+          <span>
+            {view.sort === 'pt' ? 'pt' : 'スコア'}の{view.desc ? '高い' : '低い'}順（1人ずつ）
+          </span>
+          <button type="button" onClick={() => setView({ sort: 'rank', desc: false })}>
+            新しい順に戻す
+          </button>
+        </div>
+      )}
+      <table class="v-table v-games">
+        <thead>
+          <tr>
+            {byRow && <th class="v-wide">日時</th>}
+            <th class="num">順位</th>
+            <th>名前</th>
+            {header('score', 'スコア')}
+            {header('pt', 'pt')}
+            {byRow && <th class="v-wide">牌譜</th>}
+          </tr>
+        </thead>
+        {byRow ? (
+          <tbody>
+            {rows.map(({ game, player }) => (
+              <tr key={`${game.uuid}-${player.seat}`}>
+                <td class="v-wide v-num">{formatDateTime(game.endTime)}</td>
+                {cells(
+                  player,
+                  <span class="v-narrow v-sub">
+                    {formatDateTime(game.endTime)} {paifu(game.uuid)}
+                  </span>,
+                )}
+                <td class="v-wide">{paifu(game.uuid)}</td>
+              </tr>
+            ))}
+          </tbody>
+        ) : (
+          groups.map(({ game, players }) => (
+            <tbody key={game.uuid}>
+              <tr class="v-group">
+                <td colSpan={4}>
+                  <span class="v-time">{formatDateTime(game.endTime)}</span>
+                  {paifu(game.uuid)}
+                </td>
+              </tr>
+              {players.map((p) => (
+                <tr key={p.seat}>{cells(p)}</tr>
+              ))}
+            </tbody>
+          ))
+        )}
+      </table>
+    </>
   );
 }
 

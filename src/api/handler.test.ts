@@ -73,7 +73,7 @@ test('Admin の一連の操作と操作ログ', async () => {
 
   const list = await call('GET', '/api/rankings', { token: 'admin' });
   // 管理人の一覧には雀魂アカウントの数が付く
-  assert.deepEqual(list.body.rankings, [{ id, name: '半荘戦', state: 'public', accountCount: 1 }]);
+  assert.deepEqual(list.body.rankings, [{ id, name: '半荘戦', state: 'public', newCandidates: 0, accountCount: 1 }]);
 
   const deleted = await call('DELETE', `/api/rankings/${id}`, { token: 'admin' });
   assert.equal(deleted.body.state, 'deleted');
@@ -106,7 +106,7 @@ test('Host は付いているランキングだけ見え、作成と削除はで
   const other = (await call('POST', '/api/rankings', { token: 'admin', body: { name: 'B' } })).body.id;
   store.addHost(mine, 'sub-host');
 
-  assert.deepEqual((await call('GET', '/api/rankings', { token: 'host' })).body.rankings, [{ id: mine, name: 'A', state: 'public' }]);
+  assert.deepEqual((await call('GET', '/api/rankings', { token: 'host' })).body.rankings, [{ id: mine, name: 'A', state: 'public', newCandidates: 0 }]);
   assert.equal((await call('GET', `/api/rankings/${mine}`, { token: 'host' })).body.via, 'host');
   assert.equal((await call('GET', `/api/rankings/${other}`, { token: 'host' })).status, 404);
   assert.equal((await call('PATCH', `/api/rankings/${other}`, { token: 'host', body: { name: 'x' } })).status, 404);

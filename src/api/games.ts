@@ -36,6 +36,8 @@ export async function publishRanking(deps: { store: Store; blobs: Blobs; now: ()
 export interface MergedCandidate extends CandidateGame {
   /** この対局が出てきた雀魂アカウント（内部 ID） */
   sources: string[];
+  /** どれかの雀魂アカウントの、最後の候補の更新で初めて出てきた対局か */
+  fresh: boolean;
 }
 
 /** ランキングの雀魂アカウントたちの候補を uuid で合わせ、このランキングで状態を持つ対局を除く。新しい順 */
@@ -45,11 +47,15 @@ export async function mergedCandidates(store: Store, rankingId: string): Promise
   const byUuid = new Map<string, MergedCandidate>();
   for (const a of accounts) {
     if (!a.internalId) continue;
+    const last = (await store.getMajsoul(a.internalId))?.lastRefreshedAt;
     for (const g of await store.listCandidates(a.internalId)) {
       if (known.has(g.uuid)) continue;
+      const fresh = last !== undefined && g.firstSeenAt === last;
       const m = byUuid.get(g.uuid);
-      if (m) m.sources.push(a.internalId);
-      else byUuid.set(g.uuid, { ...g, sources: [a.internalId] });
+      if (m) {
+        m.sources.push(a.internalId);
+        m.fresh ||= fresh;
+      } else byUuid.set(g.uuid, { ...g, sources: [a.internalId], fresh });
     }
   }
   return [...byUuid.values()].sort((a, b) => b.startTime - a.startTime || (a.uuid < b.uuid ? -1 : 1));

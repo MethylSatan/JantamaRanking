@@ -50,7 +50,6 @@ export function Apply({ me, onChanged, onLoginRequired }: { me: Me; onChanged: (
 
   return (
     <section>
-      <h1>主催者の申請</h1>
       {error && <p class="error">{error}</p>}
       {message && <p class="success">{message}</p>}
       {profile ? (

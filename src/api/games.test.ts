@@ -76,6 +76,24 @@ test('候補の更新 → 候補 → 取り込み → ランキングの JSON', 
   assert.deepEqual(ops.slice(0, 2), ['import', 'refresh']);
 });
 
+test('最後の候補の更新で初めて出た候補に印。一覧にその数と最後の更新の時刻', async () => {
+  const t = await prepare();
+  await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
+  const fresh = async () => (await t.call('GET', `${t.base}/games`, { token: 'admin' })).body.games.map((g: any) => [g.uuid, g.fresh]);
+  assert.deepEqual(await fresh(), [['g3', true], ['g2', true], ['g1', true]]);
+  let list = (await t.call('GET', '/api/rankings', { token: 'admin' })).body.rankings[0];
+  assert.equal(list.newCandidates, 3);
+  assert.ok(list.lastRefreshedAt);
+
+  // 次の更新で新しい対局が1つ出る。前からある対局の印は消える
+  t.majsoul.game('g4', 1_800_030_000, [['主催', HOST_ID, 40000, 30000], ['い', 2, 30000, 10000], ['ろ', 3, 20000, -10000], ['は', 4, 10000, -30000]], [HOST_ID]);
+  t.advance(10_000);
+  await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
+  assert.deepEqual(await fresh(), [['g4', true], ['g3', false], ['g2', false], ['g1', false]]);
+  list = (await t.call('GET', '/api/rankings', { token: 'admin' })).body.rankings[0];
+  assert.equal(list.newCandidates, 1);
+});
+
 test('S3 に牌譜がある対局は、雀魂に要求せずに取り込む（別のランキングでも）', async () => {
   const t = await prepare();
   await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
@@ -108,8 +126,10 @@ test('対象外にすると JSON から外れ、戻すと入る。作り直し�
   assert.equal((await t.call('POST', `${t.base}/games/g1/restore`, { token: 'admin' })).body.game.state, 'imported');
   assert.deepEqual((await t.publicJson()).games, original.games);
 
-  // 候補から直接対象外にした対局は、戻すと候補に戻る
-  await t.call('POST', `${t.base}/games/g3/exclude`, { token: 'admin' });
+  // 候補はランキングから外せない（取り込まずに置いておく）
+  assert.equal((await t.call('POST', `${t.base}/games/g3/exclude`, { token: 'admin' })).status, 400);
+  // 候補を対象外にできたころの、結果を持たない項目は、戻すと候補に戻る
+  await t.store.putGameState(t.id, { uuid: 'g3', state: 'excluded', changedBy: 'sub-admin', changedAt: new Date().toISOString() });
   assert.deepEqual(await t.candidates(), []);
   assert.equal((await t.call('POST', `${t.base}/games/g3/restore`, { token: 'admin' })).body.game.state, 'candidate');
   assert.deepEqual(await t.candidates(), ['g3']);
@@ -129,10 +149,10 @@ test('対象外にすると JSON から外れ、戻すと入る。作り直し�
   assert.deepEqual((await t.publicJson()).games, original.games);
 
   const ops = (await t.call('GET', `${t.base}/logs`, { token: 'admin' })).body.logs.map((l: any) => `${l.op}:${l.target ?? ''}`);
-  assert.ok(ops.includes('exclude:g1') && ops.includes('restore:g1') && ops.includes('exclude:g3'));
+  assert.ok(ops.includes('exclude:g1') && ops.includes('restore:g1') && ops.includes('restore:g3'));
 });
 
-test('取り込みは候補だけ・100件まで。対象外は候補か状態のある対局だけ', async () => {
+test('取り込みは候補だけ・100件まで。対象外は状態のある対局だけ', async () => {
   const t = await prepare();
   await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
   assert.equal((await t.call('POST', `${t.base}/import`, { token: 'admin', body: { uuids: ['nope'] } })).status, 400);
