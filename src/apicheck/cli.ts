@@ -2,7 +2,7 @@
 //   node src/apicheck/cli.ts login            Playwright でブラウザを開き、Discord でログインしてトークンを保存する
 //   node src/apicheck/cli.ts smoke            Admin の一連の操作と 401 を確かめる（テスト用のランキングを作り、最後に削除＝非公開にする）
 //   node src/apicheck/cli.ts flow <表示用ID> [取り込む件数]
-//                                             候補の更新 → 取り込み → ランキングの JSON → 対象外・戻す → 作り直し → 公開 ID の取り直し。
+//                                             候補の更新 → 取り込み → ランキングの JSON → 除外・ランキングに戻す → 作り直し → 公開 ID の取り直し。
 //                                             雀魂へのログインは候補の更新と取り込みで2回。テスト用のランキングは最後に削除（非公開）にする
 //   node src/apicheck/cli.ts call GET /api/me [JSON の本文]
 // Discord のログインの入力は手で行う（自動化しない）。保存先は local/apicheck/（gitignore 済み）。
@@ -213,10 +213,10 @@ async function flow(eid: string | undefined, countArg: string | undefined) {
     const target = picked[0]!;
     assert.equal((await api(token, 'POST', `${base}/games/${target}/exclude`)).body.game.state, 'excluded');
     const excluded = await eventually(ranking.publicId, (r) => !r.json?.games.some((g) => g.uuid === target));
-    assert.ok(!excluded.json!.games.some((g) => g.uuid === target), '対象外にした対局が JSON に残っている');
+    assert.ok(!excluded.json!.games.some((g) => g.uuid === target), '除外した対局が JSON に残っている');
     assert.equal((await api(token, 'POST', `${base}/games/${target}/restore`)).body.game.state, 'imported');
     assert.ok(sameGames(await eventually(ranking.publicId, (r) => sameGames(r, first)), first), '戻したあとの JSON が元と違う');
-    console.log('ok  対象外にすると JSON から外れ、戻すと入る');
+    console.log('ok  除外すると JSON から外れ、ランキングに戻すと入る');
 
     const rb = await api(token, 'POST', `${base}/rebuild`);
     const rebuilt = await waitJob(token, rb.body.job.id);

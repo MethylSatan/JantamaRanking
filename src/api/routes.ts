@@ -1,5 +1,5 @@
 // 各 API の処理。024: 利用者、ランキングの管理、雀魂アカウントの指定、操作ログ。
-// 025: 候補の更新・取り込み・対象外・作り直し・公開 ID・ジョブ。023: 申請・利用者・Host の付け外し。一覧は docs/architecture.md「API」。
+// 025: 候補の更新・取り込み・除外・作り直し・公開 ID・ジョブ。023: 申請・利用者・Host の付け外し。一覧は docs/architecture.md「API」。
 
 import { authorize, authorizeGlobal, isAdmin, PERMISSIONS, type Role, type User } from './authorize.ts';
 import type { Blobs } from './blobs.ts';
@@ -382,7 +382,7 @@ const rebuild: Handler = async (ctx, [id]) => {
   return enqueue(ctx, newJob(ctx.deps.newJobId(), 'rebuild', { sub: ctx.user.sub, via }, ctx.deps.now(), { rankingId: ranking.id }));
 };
 
-// 対象外にする。取り込み済みの対局は結果を残したまま外す
+// ランキングから除外する。取り込み済みの対局だけで、結果は残す
 const exclude: Handler = async (ctx, [id, uuid]) => {
   const { via, ranking } = await authorize(ctx.user, 'exclude', id!, ctx.deps.store);
   const { store } = ctx.deps;
@@ -406,7 +406,7 @@ const exclude: Handler = async (ctx, [id, uuid]) => {
   return { status: 200, body: { game } };
 };
 
-// 戻す。結果を持っていれば取り込み済みに、無ければ候補に（結果が無いのは、候補を対象外にできたころの項目）
+// ランキングに戻す。結果を持っていれば取り込み済みに、無ければ候補に（結果が無いのは、候補を除外できたころの項目）
 const restore: Handler = async (ctx, [id, uuid]) => {
   const { via, ranking } = await authorize(ctx.user, 'exclude', id!, ctx.deps.store);
   const { store } = ctx.deps;

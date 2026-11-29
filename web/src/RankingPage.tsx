@@ -1,4 +1,4 @@
-// ランキングの画面: 候補 / 取り込み済み / 外した対局 / 操作ログ / 設定。タブは URL（#/r/<ID>/<タブ>）に入れる。
+// ランキングの画面: 候補 / 取り込み済み / 除外した対局 / 操作ログ / 設定。タブは URL（#/r/<ID>/<タブ>）に入れる。
 // 上はヘッダーとタブ、下に固定したバー（結果・進み具合と、選んだ対局への操作）。
 // 時間のかかる操作（候補の更新・取り込み・作り直し）は処理（ジョブ）になるので、終わるまで進み具合を出す。
 
@@ -31,7 +31,7 @@ export type Tab = GameListState | 'logs' | 'settings';
 const TABS: [Tab, string][] = [
   ['candidate', '候補'],
   ['imported', '取り込み済み'],
-  ['excluded', '外した対局'],
+  ['excluded', '除外した対局'],
   ['logs', '操作ログ'],
   ['settings', '設定'],
 ];
@@ -236,7 +236,7 @@ function Bar({ status, selected, children }: { status: ComponentChildren; select
   );
 }
 
-/** 一覧の1対局（候補・取り込み済み・外した対局で共通の形） */
+/** 一覧の1対局（候補・取り込み済み・除外した対局で共通の形） */
 interface Row {
   uuid: string;
   time: string;
@@ -387,7 +387,7 @@ function CandidatesTab(s: Shared & { data: GamesResponse | null }) {
   );
 }
 
-/** 牌譜 uuid の先頭（yymmdd）から対局の日付。結果を持たない対局（候補を対象外にできたころの項目）に使う */
+/** 牌譜 uuid の先頭（yymmdd）から対局の日付。結果を持たない対局（候補を除外できたころの項目）に使う */
 const dateFromUuid = (uuid: string): string => {
   const m = /^(\d{2})(\d{2})(\d{2})-/.exec(uuid);
   return m ? `20${m[1]}/${m[2]}/${m[3]}` : '';
@@ -412,7 +412,7 @@ function StatesTab(s: Shared & { state: 'imported' | 'excluded' }) {
     time: g.result ? formatDateTime(g.result.endTime) : dateFromUuid(g.uuid),
     kind: g.result ? modeLabel(g.result.mode) : '',
     players: g.result ? byRank(g.result.players.map((p) => ({ rank: p.rank, name: p.name, pt: p.pt }))) : [],
-    note: g.result ? undefined : '取り込む前に外した対局（戻すと候補に戻ります）',
+    note: g.result ? undefined : '取り込む前に除外した対局（戻すと候補に戻ります）',
   }));
   const canAct = s.can('exclude');
   const removing = s.state === 'imported';
@@ -428,7 +428,7 @@ function StatesTab(s: Shared & { state: 'imported' | 'excluded' }) {
         else await api.restore(s.ranking.id, uuid);
         done++;
       }
-      s.notify(removing ? `${done}件をランキングから外しました。「外した対局」のタブから戻せます。` : `${done}件を戻しました。`);
+      s.notify(removing ? `${done}件をランキングから除外しました。「除外した対局」のタブから戻せます。` : `${done}件をランキングに戻しました。`);
     } catch (e) {
       s.fail(e);
     } finally {
@@ -441,16 +441,16 @@ function StatesTab(s: Shared & { state: 'imported' | 'excluded' }) {
     <>
       <p class="note a-lead">
         {removing
-          ? 'ここにある対局がランキングに入ります。間違えて取り込んだ対局は、選んで「ランキングから外す」を押してください。'
-          : 'ランキングから外した対局です。選んで「戻す」を押すと、ランキングに戻ります。'}
+          ? 'ここにある対局がランキングに入ります。間違えて取り込んだ対局は、選んで「ランキングから除外」を押してください。'
+          : 'ランキングから除外した対局です。選んで「ランキングに戻す」を押すと、ランキングに入ります。'}
       </p>
       {!data && <p>読み込んでいます…</p>}
-      {data && rows.length === 0 && <p class="a-empty">{removing ? '取り込んだ対局はありません。' : '外した対局はありません。'}</p>}
+      {data && rows.length === 0 && <p class="a-empty">{removing ? '取り込んだ対局はありません。' : '除外した対局はありません。'}</p>}
       {rows.length > 0 && <GameRows rows={rows} selectable={canAct} selected={selected} setSelected={setSelected} withPt={true} />}
       <Bar status={s.status} selected={selected.size}>
         {canAct && rows.length > 0 && (
           <button type="button" class={removing ? 'danger' : ''} disabled={busy || s.jobRunning || selected.size === 0} onClick={() => void act()}>
-            {removing ? 'ランキングから外す' : '戻す'}
+            {removing ? 'ランキングから除外' : 'ランキングに戻す'}
           </button>
         )}
       </Bar>

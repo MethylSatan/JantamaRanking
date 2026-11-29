@@ -230,7 +230,7 @@ async function importGames(
   const skipped: string[] = [];
   const targets: string[] = [];
   for (const u of uuids) {
-    // 起動を待つ間に取り込み・対象外にされた対局は触らない
+    // 起動を待つ間に取り込み・除外された対局は触らない
     if (await store.getGameState(rankingId, u)) skipped.push(u);
     else targets.push(u);
   }
@@ -274,7 +274,7 @@ async function importGames(
   return { imported, skipped, missing, failed };
 }
 
-/** 牌譜からの作り直し。結果を持つ対局（取り込み済み・取り込み後に対象外）ごとに、S3 の牌譜から作り直す */
+/** 牌譜からの作り直し。結果を持つ対局（取り込み済み・取り込み後に除外）ごとに、S3 の牌譜から作り直す */
 async function rebuild(deps: JobDeps, job: Job, progress: (p: string) => Promise<void>) {
   const { store, blobs } = deps;
   const rankingId = job.rankingId!;

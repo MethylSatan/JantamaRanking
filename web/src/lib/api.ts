@@ -117,7 +117,7 @@ export function errorMessage(status: number, detail: string): string {
       if (detail === 'invalid account id') return '雀魂の ID は数字で入れてください。';
       if (detail.startsWith('not candidates')) return '候補にない対局が含まれています。一覧を読み直してください。';
       if (detail.startsWith('at most')) return '一度に取り込めるのは100件までです。';
-      if (detail === 'only imported games can be removed') return 'ランキングから外せるのは、取り込み済みの対局だけです。';
+      if (detail === 'only imported games can be removed') return 'ランキングから除外できるのは、取り込み済みの対局だけです。';
       return `入力に誤りがあります（${detail}）。`;
     case 401:
       return 'ログインしてください。';

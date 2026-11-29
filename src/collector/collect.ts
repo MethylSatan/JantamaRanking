@@ -1,5 +1,5 @@
 // 主催者の友人戦の候補を出し、選んだ対局の牌譜（head）を取る。
-// 取り込み済み・対象外の記録は呼び出し側が持つ（Web サービスでは DynamoDB、CLI ではファイル）。
+// 取り込み済み・除外の記録は呼び出し側が持つ（Web サービスでは DynamoDB、CLI ではファイル）。
 import type { Mode } from '../ranking/types.ts';
 import type { Session } from './session.ts';
 
@@ -40,7 +40,7 @@ export interface Candidate {
 export interface CandidateList {
   /** 主催者の内部 ID */
   accountId: number;
-  /** 取り込み済み・対象外を除いた候補。新しい順 */
+  /** 取り込み済み・除外を除いた候補。新しい順 */
   candidates: Candidate[];
   /** 雀魂が返したすべての対局（処理済みを含む）。新しい順 */
   all: Candidate[];

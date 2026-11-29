@@ -38,8 +38,8 @@ const OP_LABELS: Record<string, string> = {
   refresh: '候補を更新',
   import: '取り込み',
   rebuild: '作り直し',
-  exclude: '対象外にする',
-  restore: '戻す',
+  exclude: 'ランキングから除外',
+  restore: 'ランキングに戻す',
   regeneratePublicId: '公開 URL を取り直し',
   importLegacy: '旧方式の牌譜を取り込み',
   addHost: '主催者を付ける',
@@ -58,7 +58,7 @@ export function accountLabel(a: { name?: unknown; internalId?: unknown }): strin
   return '表示用 ID で指定したアカウント（次の候補の更新で確かめます）';
 }
 
-const STATE_LABELS: Record<string, string> = { candidate: '候補', imported: '取り込み済み', excluded: '対象外' };
+const STATE_LABELS: Record<string, string> = { candidate: '候補', imported: '取り込み済み', excluded: '除外' };
 
 /** 操作ログの内容を1行に */
 export function logSummary(entry: LogEntry): string {

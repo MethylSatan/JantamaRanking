@@ -14,7 +14,7 @@ const USAGE = `使い方: node src/collector/cli.ts <コマンド>
   update-static            雀魂のバージョンと定義を作り直す（ログインしない）
   candidates [表示用ID]    主催者の友人戦の候補を出す。ID を省くと host.json の内部 ID を使う
   fetch <番号|uuid>...     候補の牌譜を取り、out/ に保存して取り込み済みにする（--chunk N で、まとめる件数）
-  exclude <番号|uuid>...   対象外にする（雀魂には接続しない）
+  exclude <番号|uuid>...   除外する（雀魂には接続しない）
 番号は、直前の candidates の表示の番号。状態の置き場所: ${DIR}`;
 
 interface Records {
@@ -127,7 +127,7 @@ async function main(argv: string[]) {
   } else if (cmd === 'exclude' && rest.length) {
     for (const u of resolveTargets(rest)) records.excluded[u] = now;
     writeJson('records.json', records);
-    console.log(`対象外にした: ${rest.length}件`);
+    console.log(`除外した: ${rest.length}件`);
   } else {
     console.log(USAGE);
     process.exitCode = cmd ? 1 : 0;

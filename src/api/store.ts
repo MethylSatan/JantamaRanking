@@ -86,7 +86,7 @@ export type GameStateKind = 'imported' | 'excluded';
 export interface GameState {
   uuid: string;
   state: GameStateKind;
-  /** 取り込んだ対局の結果。候補から直接対象外にした対局には無い */
+  /** 取り込んだ対局の結果。候補を除外できたころに候補から除外した対局には無い */
   result?: GameResult;
   changedBy: string;
   changedAt: string;

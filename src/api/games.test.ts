@@ -1,4 +1,4 @@
-// 候補の更新・取り込み・対象外・作り直し・公開 ID・ジョブ（API を通して確かめる）。
+// 候補の更新・取り込み・除外・作り直し・公開 ID・ジョブ（API を通して確かめる）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOCK_TTL_MS } from './jobs.ts';
@@ -111,7 +111,7 @@ test('S3 に牌譜がある対局は、雀魂に要求せずに取り込む（�
   assert.equal(t.majsoul.logins, before);
 });
 
-test('対象外にすると JSON から外れ、戻すと入る。作り直しで同じ JSON になる', async () => {
+test('除外すると JSON から外れ、ランキングに戻すと入る。作り直しで同じ JSON になる', async () => {
   const t = await prepare();
   await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
   await t.job(await t.call('POST', `${t.base}/import`, { token: 'admin', body: { uuids: ['g1', 'g2'] } }));
@@ -128,7 +128,7 @@ test('対象外にすると JSON から外れ、戻すと入る。作り直し�
 
   // 候補はランキングから外せない（取り込まずに置いておく）
   assert.equal((await t.call('POST', `${t.base}/games/g3/exclude`, { token: 'admin' })).status, 400);
-  // 候補を対象外にできたころの、結果を持たない項目は、戻すと候補に戻る
+  // 候補を除外できたころの、結果を持たない項目は、戻すと候補に戻る
   await t.store.putGameState(t.id, { uuid: 'g3', state: 'excluded', changedBy: 'sub-admin', changedAt: new Date().toISOString() });
   assert.deepEqual(await t.candidates(), []);
   assert.equal((await t.call('POST', `${t.base}/games/g3/restore`, { token: 'admin' })).body.game.state, 'candidate');
@@ -152,7 +152,7 @@ test('対象外にすると JSON から外れ、戻すと入る。作り直し�
   assert.ok(ops.includes('exclude:g1') && ops.includes('restore:g1') && ops.includes('restore:g3'));
 });
 
-test('取り込みは候補だけ・100件まで。対象外は状態のある対局だけ', async () => {
+test('取り込みは候補だけ・100件まで。除外は状態のある対局だけ', async () => {
   const t = await prepare();
   await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
   assert.equal((await t.call('POST', `${t.base}/import`, { token: 'admin', body: { uuids: ['nope'] } })).status, 400);
