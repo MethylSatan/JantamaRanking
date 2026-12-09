@@ -1,4 +1,4 @@
-# word-flashcard が作ったもの（アカウントに1つ、または使い回せるもの）を参照する
+# 共有リポジトリ methylsatan-shared-infra が管理するもの（アカウントに1つ、または使い回せるもの）を参照する（2026-12-09 に word-flashcard から移った）
 data "aws_caller_identity" "current" {}
 
 data "aws_route53_zone" "main" {
