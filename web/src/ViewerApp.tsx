@@ -559,7 +559,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
                     {both &&
                       modes.map((m) => (
                         <td class="center" key={m}>
-                          {r.status[m] === 'notyet' ? <strong>まだ</strong> : r.status[m] === 'played' ? '◯' : ''}
+                          {r.status[m] === 'notyet' ? <strong>まだ</strong> : r.status[m] === 'played' ? <span class="note">済</span> : ''}
                         </td>
                       ))}
                     <td class="num">{r.games}</td>
