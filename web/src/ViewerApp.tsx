@@ -376,7 +376,7 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
     return <p class="v-empty">{v.q.trim() ? `「${v.q.trim()}」に合う人がいません。` : 'この期間の対局はありません。'}</p>;
   }
   return (
-    <table class="v-table">
+    <table class="v-table v-ranking">
       <thead>
         <tr>
           {header('rank', '順位', 'num')}
