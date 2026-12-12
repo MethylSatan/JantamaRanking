@@ -542,7 +542,7 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   );
 }
 
-/** 今月まだの人一覧のページ。四麻と三麻をまとめた、1人1行の表。四麻・三麻の列は、今年の対局が両方にあるときだけ出す */
+/** 今月まだの人一覧のページ。今年打った人を全員、四麻と三麻をまとめた1人1行の表で出す。今年の対局が片方にしか無いときは、列の見出しを「今月」にする */
 function NotYetPage({ id, data, view, now }: PageProps) {
   const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
   const rows = useMemo(() => notYetPeople(data.games, modes, now), [data, modes, now]);
@@ -557,17 +557,15 @@ function NotYetPage({ id, data, view, now }: PageProps) {
       <main class="v-main v-no-tabs">
         {modes.length === 0 ? (
           <p class="v-empty">今年の対局はまだありません。</p>
-        ) : rows.length === 0 ? (
-          <p class="v-empty">今年打った人は、みんな今月も打っています。</p>
         ) : (
           <>
-            <p class="v-scope">今年打って、今月まだの人（今年の対局の多い順）</p>
+            <p class="v-scope">今年打った人（今年の対局の多い順）</p>
             <table class="v-table">
               <thead>
                 <tr>
                   <th class="num">#</th>
                   <th>名前</th>
-                  {both && modes.map((m) => <th class="center" key={m}>{modeLabel(m)}</th>)}
+                  {modes.map((m) => <th class="center" key={m}>{both ? modeLabel(m) : '今月'}</th>)}
                   <th class="num">今年の対局</th>
                 </tr>
               </thead>
@@ -576,12 +574,11 @@ function NotYetPage({ id, data, view, now }: PageProps) {
                   <tr key={r.key}>
                     <td class="num">{i + 1}</td>
                     <td class="name">{r.name}</td>
-                    {both &&
-                      modes.map((m) => (
-                        <td class="center" key={m}>
-                          {r.status[m] && <MonthMark played={r.status[m] === 'played'} />}
-                        </td>
-                      ))}
+                    {modes.map((m) => (
+                      <td class="center" key={m}>
+                        {r.status[m] && <MonthMark played={r.status[m] === 'played'} />}
+                      </td>
+                    ))}
                     <td class="num">{r.games}</td>
                   </tr>
                 ))}

@@ -115,16 +115,18 @@ test('並べ替え: 同じ値は順位の順、同じ列をもう一度で逆順
   assert.deepEqual(nextSort(base, 'name'), { sort: 'name', desc: false });
 });
 
-test('今月まだの人一覧: 四麻と三麻をまとめて1人1行', () => {
-  // 三麻は今年10月だけ → 3人とも三麻が今月まだ。四麻だけの ＴＡＮＵＫＩ は今月打ったので出ない
+test('今月まだの人一覧: 今年打った人を全員、四麻と三麻をまとめて1人1行', () => {
+  // 三麻は今年10月だけ → 3人とも三麻が今月まだ。四麻だけの ＴＡＮＵＫＩ は今月打っていても出し、三麻は空欄
   const rows = notYetPeople(games, ['4p', '3p'], now);
   assert.deepEqual(rows.map((r) => [r.name, r.games, r.status]), [
     ['うさぎ', 2, { '4p': 'played', '3p': 'notyet' }],
     ['かめ', 2, { '4p': 'played', '3p': 'notyet' }],
     ['きつね', 2, { '4p': 'played', '3p': 'notyet' }],
+    ['ＴＡＮＵＫＩ', 1, { '4p': 'played' }],
   ]);
   assert.deepEqual(notYetPeople(games, ['3p'], now).map((r) => [r.games, r.status]), [[1, { '3p': 'notyet' }], [1, { '3p': 'notyet' }], [1, { '3p': 'notyet' }]]);
-  assert.deepEqual(notYetPeople(games, ['4p'], now), []);
+  // 全員が今月打っていても、全員を出す
+  assert.deepEqual(notYetPeople(games, ['4p'], now).map((r) => [r.games, r.status]), Array(4).fill([1, { '4p': 'played' }]));
 });
 
 test('既定の期間は対局のある最新の年。対局が無ければ全期間', () => {

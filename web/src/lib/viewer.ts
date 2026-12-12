@@ -217,7 +217,7 @@ export interface NotYetPerson {
   status: Partial<Record<Mode, 'notyet' | 'played'>>;
 }
 
-/** 今月まだの人一覧。今年打った四麻・三麻のどちらかが今月まだの人を、1人1行で、今年の対局の多い順に（期間と名前の絞り込みは効かない） */
+/** 今月まだの人一覧。今年打った人を全員、今月まだかどうかを付けて、1人1行で、今年の対局の多い順に（期間と名前の絞り込みは効かない） */
 export function notYetPeople(games: GameResult[], modes: Mode[], now: number): NotYetPerson[] {
   const year = yearPeriod(Number(businessYear(now)));
   const people = new Map<string, NotYetPerson>();
@@ -230,9 +230,7 @@ export function notYetPeople(games: GameResult[], modes: Mode[], now: number): N
       people.set(r.key, p);
     }
   }
-  return [...people.values()]
-    .filter((p) => Object.values(p.status).includes('notyet'))
-    .sort((a, b) => b.games - a.games || (a.key < b.key ? -1 : 1));
+  return [...people.values()].sort((a, b) => b.games - a.games || (a.key < b.key ? -1 : 1));
 }
 
 /** 今月まだの人一覧を出せる四麻・三麻（今年の対局があるもの）。今月の参加を出さないランキングでは無し */
