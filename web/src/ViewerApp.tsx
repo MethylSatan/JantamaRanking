@@ -15,6 +15,7 @@ import {
   isGameSort,
   nextSort,
   notYetModes,
+  MODES,
   notYetPeople,
   paifuUrl,
   parseRankingJson,
@@ -542,11 +543,10 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   );
 }
 
-/** 今月まだの人一覧のページ。今年打った人を全員、四麻と三麻をまとめた1人1行の表で出す。今年の対局が片方にしか無いときは、列の見出しを「今月」にする */
+/** 今月まだの人一覧のページ。今年打った人を全員、四麻と三麻をまとめた1人1行の表で出す。四麻・三麻の列は、今年の対局が片方にしか無くても両方出す（今年打っていない方は空欄） */
 function NotYetPage({ id, data, view, now }: PageProps) {
   const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
   const rows = useMemo(() => notYetPeople(data.games, modes, now), [data, modes, now]);
-  const both = modes.length > 1;
   return (
     <>
       <Header
@@ -565,7 +565,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
                 <tr>
                   <th class="num">#</th>
                   <th>名前</th>
-                  {modes.map((m) => <th class="center" key={m}>{both ? modeLabel(m) : '今月'}</th>)}
+                  {MODES.map((m) => <th class="center" key={m}>{modeLabel(m)}</th>)}
                   <th class="num">今年の対局</th>
                 </tr>
               </thead>
@@ -574,7 +574,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
                   <tr key={r.key}>
                     <td class="num">{i + 1}</td>
                     <td class="name">{r.name}</td>
-                    {modes.map((m) => (
+                    {MODES.map((m) => (
                       <td class="center" key={m}>
                         {r.status[m] && <MonthMark played={r.status[m] === 'played'} />}
                       </td>

@@ -257,7 +257,7 @@ export interface ViewTab {
   patch: Pick<ViewState, 'mode' | 'tab'> & Partial<Pick<ViewState, 'period' | 'sort' | 'desc'>>;
 }
 
-const MODES: Mode[] = ['4p', '3p'];
+export const MODES: Mode[] = ['4p', '3p'];
 
 /**
  * タブの一覧。今年 → 対局 → 全期間 → 前年以前（新しい順）。それぞれ四麻・三麻の順で、対局の無いものは出さない。
