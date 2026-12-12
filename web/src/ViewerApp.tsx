@@ -376,7 +376,7 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
     return <p class="v-empty">{v.q.trim() ? `「${v.q.trim()}」に合う人がいません。` : 'この期間の対局はありません。'}</p>;
   }
   return (
-    <table class="v-table v-ranking">
+    <table class="v-table">
       <thead>
         <tr>
           {header('rank', '順位', 'num')}
@@ -542,7 +542,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
         ) : (
           <>
             <p class="v-scope">今年打って、今月まだの人（今年の対局の多い順）</p>
-            <table class="v-table v-notyet">
+            <table class="v-table">
               <thead>
                 <tr>
                   <th class="num">#</th>
