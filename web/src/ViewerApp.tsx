@@ -351,6 +351,9 @@ function TabBar({ tabs, current, onSelect }: { tabs: ViewTab[]; current: string;
   );
 }
 
+/** 今月打ったか。声をかける相手が目に付くように、まだの方を目立たせる */
+const MonthMark = ({ played }: { played: boolean }) => (played ? <span class="note">済</span> : <strong>まだ</strong>);
+
 function RankingTable({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
   // 今月の参加を出さないランキングと、過去の年など期間に今月が入らないときは「今月」の列を出さない（その列で並べていたら順位の順に戻す）
   const showMonth = data.showThisMonth && includesThisMonth(view.period, now);
@@ -398,8 +401,8 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
             <td class="num">{r.games}</td>
             <td class="num v-wide">{r.tops}</td>
             {showMonth && (
-              <td class={`center${r.thisMonth ? '' : ' note'}`} title={r.thisMonth ? '今月参加済み' : '今月はまだ'}>
-                {r.thisMonth ? '◯' : '−'}
+              <td class="center">
+                <MonthMark played={r.thisMonth} />
               </td>
             )}
           </tr>
@@ -576,7 +579,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
                     {both &&
                       modes.map((m) => (
                         <td class="center" key={m}>
-                          {r.status[m] === 'notyet' ? <strong>まだ</strong> : r.status[m] === 'played' ? <span class="note">済</span> : ''}
+                          {r.status[m] && <MonthMark played={r.status[m] === 'played'} />}
                         </td>
                       ))}
                     <td class="num">{r.games}</td>
