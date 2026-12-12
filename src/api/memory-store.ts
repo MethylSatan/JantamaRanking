@@ -231,6 +231,21 @@ export class MemoryStore implements Store {
     this.items.delete(this.id(keys.gameState(rankingId, uuid)));
   }
 
+  async hideGame(rankingId: string, uuid: string, changedBy: string, changedAt: string) {
+    const k = keys.gameState(rankingId, uuid);
+    if (this.get(k)) return false;
+    const state: GameState = { uuid, state: 'hidden', changedBy, changedAt };
+    this.put(k, state);
+    return true;
+  }
+
+  async unhideGame(rankingId: string, uuid: string) {
+    const k = keys.gameState(rankingId, uuid);
+    if (this.get(k)?.state !== 'hidden') return false;
+    this.items.delete(this.id(k));
+    return true;
+  }
+
   async createJob(job: Job) {
     if (this.get(keys.job(job.id))) throw new Error('ConditionalCheckFailed');
     this.put(keys.job(job.id), job);

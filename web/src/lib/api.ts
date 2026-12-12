@@ -81,10 +81,11 @@ export interface Player {
   games: number;
 }
 
-export type GameListState = 'candidate' | 'imported' | 'excluded';
+export type GameListState = 'candidate' | 'hidden' | 'imported' | 'excluded';
 
 export type GamesResponse =
-  | { state: 'candidate'; accounts: GamesAccount[]; games: MergedCandidate[] }
+  | { state: 'candidate'; accounts: GamesAccount[]; games: MergedCandidate[]; /** 取り込み対象外の対局の数 */ hiddenCount: number }
+  | { state: 'hidden'; accounts: GamesAccount[]; games: MergedCandidate[] }
   | { state: 'imported' | 'excluded'; accounts: GamesAccount[]; games: GameState[] };
 
 /** API の失敗。message は画面にそのまま出せる文 */
@@ -116,6 +117,7 @@ export function errorMessage(status: number, detail: string): string {
       if (detail === 'cannot delete admin' || detail === 'admin cannot delete self') return '管理人は、この画面からは消せません。';
       if (detail === 'invalid account id') return '雀魂の ID は数字で入れてください。';
       if (detail.startsWith('not candidates')) return '候補にない対局が含まれています。一覧を読み直してください。';
+      if (detail.startsWith('not hidden')) return '取り込み対象外でない対局が含まれています。一覧を読み直してください。';
       if (detail.startsWith('at most')) return '一度に取り込めるのは100件までです。';
       if (detail === 'only imported games can be removed') return 'ランキングから除外できるのは、取り込み済みの対局だけです。';
       return `入力に誤りがあります（${detail}）。`;
@@ -203,6 +205,8 @@ export const api = {
   listGames: (id: string, state: GameListState) => call<GamesResponse>('GET', `${r(id)}/games?state=${state}`),
   refresh: (id: string) => call<{ job: Job }>('POST', `${r(id)}/refresh`),
   importGames: (id: string, uuids: string[]) => call<{ job: Job }>('POST', `${r(id)}/import`, { uuids }),
+  hide: (id: string, uuids: string[]) => call<{ uuids: string[] }>('POST', `${r(id)}/hide`, { uuids }),
+  unhide: (id: string, uuids: string[]) => call<{ uuids: string[] }>('POST', `${r(id)}/unhide`, { uuids }),
   rebuild: (id: string) => call<{ job: Job }>('POST', `${r(id)}/rebuild`),
   exclude: (id: string, uuid: string) =>
     call<{ game: GameState }>('POST', `${r(id)}/games/${encodeURIComponent(uuid)}/exclude`),

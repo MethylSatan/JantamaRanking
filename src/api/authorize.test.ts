@@ -40,6 +40,7 @@ const EXPECTED: Record<Operation, { admin: boolean; host: boolean }> = {
   deleteRanking: { admin: true, host: false },
   refresh: { admin: true, host: true },
   import: { admin: true, host: true },
+  hide: { admin: true, host: true },
   exclude: { admin: true, host: true },
   rebuild: { admin: true, host: true },
   viewLogs: { admin: true, host: true },

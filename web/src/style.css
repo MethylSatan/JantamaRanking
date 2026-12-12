@@ -577,6 +577,23 @@ label {
   padding: 0 1.5rem;
 }
 
+/* 狭い幅でボタンが2つのときは、件数を上の段に、ボタンを下の段に並べる */
+@media (max-width: 43.99rem) {
+  .a-bar-row:has(button ~ button) {
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+  }
+
+  .a-bar-row:has(button ~ button) > span {
+    flex-basis: 100%;
+  }
+
+  .a-bar-row:has(button ~ button) > button {
+    flex: 1 0 auto;
+    padding: 0 0.75rem;
+  }
+}
+
 .a-sel {
   font-size: 0.9rem;
   color: var(--muted);
@@ -651,6 +668,16 @@ label {
   background: var(--card);
   border-bottom: 1px solid var(--border);
   line-height: 1.4;
+}
+
+/* 文の中に置く、リンクの見た目のボタン */
+:is(.a-main, .a-bar) button.a-inline {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .a-games-head {

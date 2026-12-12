@@ -126,7 +126,7 @@ test('除外すると JSON から外れ、ランキングに戻すと入る。�
   assert.equal((await t.call('POST', `${t.base}/games/g1/restore`, { token: 'admin' })).body.game.state, 'imported');
   assert.deepEqual((await t.publicJson()).games, original.games);
 
-  // 候補はランキングから外せない（取り込まずに置いておく）
+  // 候補はランキングから外せない（隠すのは取り込み対象外）
   assert.equal((await t.call('POST', `${t.base}/games/g3/exclude`, { token: 'admin' })).status, 400);
   // 候補を除外できたころの、結果を持たない項目は、戻すと候補に戻る
   await t.store.putGameState(t.id, { uuid: 'g3', state: 'excluded', changedBy: 'sub-admin', changedAt: new Date().toISOString() });
@@ -150,6 +150,53 @@ test('除外すると JSON から外れ、ランキングに戻すと入る。�
 
   const ops = (await t.call('GET', `${t.base}/logs`, { token: 'admin' })).body.logs.map((l: any) => `${l.op}:${l.target ?? ''}`);
   assert.ok(ops.includes('exclude:g1') && ops.includes('restore:g1') && ops.includes('restore:g3'));
+});
+
+test('取り込み対象外にすると候補から消え、更新しても出てこない。候補に戻すと出る', async () => {
+  const t = await prepare();
+  await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
+  await t.job(await t.call('POST', `${t.base}/import`, { token: 'admin', body: { uuids: ['g1'] } }));
+  const before = await t.publicJson();
+  const players = (await t.call('GET', `${t.base}/players`, { token: 'admin' })).body.players;
+  const post = (op: string, uuids: string[]) => t.call('POST', `${t.base}/${op}`, { token: 'admin', body: { uuids } });
+  const list = async (state: string) => (await t.call('GET', `${t.base}/games`, { token: 'admin', query: { state } })).body;
+
+  const res = await post('hide', ['g2', 'g3', 'g3']);
+  assert.deepEqual([res.status, res.body.uuids], [200, ['g2', 'g3']]);
+  assert.deepEqual(await t.candidates(), []);
+  assert.equal((await list('candidate')).hiddenCount, 2);
+  const hidden = (await list('hidden')).games;
+  assert.deepEqual(hidden.map((g: any) => g.uuid), ['g3', 'g2']);
+  assert.equal(hidden[0].players.length, 3);
+  // 除外とは別。ランキングにも、参加者の選択肢にも影響しない
+  assert.deepEqual((await list('excluded')).games, []);
+  assert.deepEqual(await t.publicJson(), before);
+  assert.deepEqual((await t.call('GET', `${t.base}/players`, { token: 'admin' })).body.players, players);
+
+  t.advance(10_000);
+  const again = await t.job(await t.call('POST', `${t.base}/refresh`, { token: 'admin' }));
+  assert.equal(again.result.accounts[0].newCandidates, 0);
+  assert.deepEqual(await t.candidates(), []);
+
+  // 対象外の対局は取り込めない・除外できない。取り込み済みの対局は対象外にできない。1件でも違えば何も変えない
+  assert.equal((await post('import', ['g2'])).status, 400);
+  assert.equal((await t.call('POST', `${t.base}/games/g2/exclude`, { token: 'admin' })).status, 400);
+  assert.equal((await post('hide', ['g1'])).status, 400);
+  assert.equal((await post('hide', [])).status, 400);
+  assert.equal((await post('unhide', ['g2', 'g1'])).status, 400);
+  assert.equal((await list('candidate')).hiddenCount, 2);
+  // 確かめた後に取り込まれても、結果を上書きしない・消さない
+  assert.equal(await t.store.hideGame(t.id, 'g1', 'sub-admin', ''), false);
+  assert.equal(await t.store.unhideGame(t.id, 'g1'), false);
+  assert.ok((await t.store.getGameState(t.id, 'g1'))?.result);
+
+  assert.equal((await post('unhide', ['g2'])).status, 200);
+  assert.deepEqual(await t.candidates(), ['g2']);
+  assert.equal((await list('candidate')).hiddenCount, 1);
+
+  const logs = (await t.call('GET', `${t.base}/logs`, { token: 'admin' })).body.logs;
+  assert.deepEqual(logs.filter((l: any) => l.op === 'hide').map((l: any) => l.detail), [{ uuids: ['g2', 'g3'] }]);
+  assert.deepEqual(logs.filter((l: any) => l.op === 'unhide').map((l: any) => l.detail), [{ uuids: ['g2'] }]);
 });
 
 test('取り込みは候補だけ・100件まで。除外は状態のある対局だけ', async () => {

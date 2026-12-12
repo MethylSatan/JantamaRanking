@@ -80,13 +80,14 @@ export type CandidateGame = Candidate & {
   firstSeenAt?: string;
 };
 
-export type GameStateKind = 'imported' | 'excluded';
+/** hidden は取り込み対象外（取り込まずに候補の一覧から隠した対局）。excluded は、取り込んだ後にランキングから除外した対局 */
+export type GameStateKind = 'imported' | 'excluded' | 'hidden';
 
 /** ランキングごとの対局の状態。項目が無ければ候補 */
 export interface GameState {
   uuid: string;
   state: GameStateKind;
-  /** 取り込んだ対局の結果。候補を除外できたころに候補から除外した対局には無い */
+  /** 取り込んだ対局の結果。取り込み対象外の対局と、候補を除外できたころに候補から除外した対局には無い */
   result?: GameResult;
   changedBy: string;
   changedAt: string;
@@ -195,6 +196,10 @@ export interface Store {
   getGameState(rankingId: string, uuid: string): Promise<GameState | undefined>;
   putGameState(rankingId: string, state: GameState): Promise<void>;
   deleteGameState(rankingId: string, uuid: string): Promise<void>;
+  /** 状態の項目が無いときだけ取り込み対象外にする（取り込みと重なっても、結果を上書きしない）。変えたら true */
+  hideGame(rankingId: string, uuid: string, changedBy: string, changedAt: string): Promise<boolean>;
+  /** 取り込み対象外のときだけ状態の項目を消す（候補に戻る）。変えたら true */
+  unhideGame(rankingId: string, uuid: string): Promise<boolean>;
   createJob(job: Job): Promise<void>;
   getJob(id: string): Promise<Job | undefined>;
   updateJob(id: string, changes: Partial<Omit<Job, 'id'>>): Promise<void>;
@@ -653,6 +658,37 @@ export class DynamoStore implements Store {
 
   async deleteGameState(rankingId: string, uuid: string) {
     await this.doc.send(new DeleteCommand({ TableName: this.table, Key: keys.gameState(rankingId, uuid) }));
+  }
+
+  async hideGame(rankingId: string, uuid: string, changedBy: string, changedAt: string) {
+    const state: GameState = { uuid, state: 'hidden', changedBy, changedAt };
+    try {
+      await this.doc.send(new PutCommand({
+        TableName: this.table,
+        Item: { ...keys.gameState(rankingId, uuid), ...state },
+        ConditionExpression: 'attribute_not_exists(pk)',
+      }));
+      return true;
+    } catch (e) {
+      if (isConditionalFailure(e)) return false;
+      throw e;
+    }
+  }
+
+  async unhideGame(rankingId: string, uuid: string) {
+    try {
+      await this.doc.send(new DeleteCommand({
+        TableName: this.table,
+        Key: keys.gameState(rankingId, uuid),
+        ConditionExpression: '#state = :hidden',
+        ExpressionAttributeNames: { '#state': 'state' },
+        ExpressionAttributeValues: { ':hidden': 'hidden' },
+      }));
+      return true;
+    } catch (e) {
+      if (isConditionalFailure(e)) return false;
+      throw e;
+    }
   }
 
   async createJob(job: Job) {

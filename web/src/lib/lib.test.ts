@@ -76,6 +76,7 @@ test('処理の結果の要約', () => {
   assert.equal(logSummary({ at: '', sub: 's', via: 'admin', op: 'addAccount', target: '9', detail: { name: '主催' } }), '主催');
   assert.equal(logSummary({ at: '', sub: 's', via: 'admin', op: 'removeAccount', target: '9' }), 'ID 9');
   assert.equal(logSummary({ at: '', sub: 's', via: 'admin', op: 'addAccount', detail: { byDisplayId: true } }), '表示用 ID で指定');
+  assert.equal(logSummary({ at: '', sub: 's', via: 'host', op: 'hide', detail: { uuids: ['a', 'b'] } }), '2件');
   const imp = jobSummary({ kind: 'import', status: 'done', result: { imported: ['a', 'b'], skipped: [], missing: ['c'], failed: [] } });
   assert.deepEqual(imp.lines, ['2件を取り込みました', '1件は雀魂から牌譜を取れませんでした']);
   assert.deepEqual(jobSummary({ kind: 'rebuild', status: 'failed', error: 'lock' }).lines, ['失敗しました: lock']);

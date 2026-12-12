@@ -128,6 +128,8 @@ test('Host は付いていないランキングのどの経路にも 404（存�
     ['GET', '/games'],
     ['POST', '/refresh'],
     ['POST', '/import', { uuids: ['x'] }],
+    ['POST', '/hide', { uuids: ['x'] }],
+    ['POST', '/unhide', { uuids: ['x'] }],
     ['POST', '/rebuild'],
     ['POST', '/games/x/exclude'],
     ['POST', '/games/x/restore'],

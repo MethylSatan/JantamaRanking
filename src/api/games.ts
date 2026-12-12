@@ -40,16 +40,23 @@ export interface MergedCandidate extends CandidateGame {
   fresh: boolean;
 }
 
-/** ランキングの雀魂アカウントたちの候補を uuid で合わせ、このランキングで状態を持つ対局を除く。新しい順 */
-export async function mergedCandidates(store: Store, rankingId: string): Promise<MergedCandidate[]> {
+/**
+ * ランキングの雀魂アカウントたちの一覧に出た対局を uuid で合わせ、候補（このランキングで状態を持たない）と
+ * 取り込み対象外に分ける。どちらも新しい順
+ */
+export async function splitCandidates(
+  store: Store,
+  rankingId: string,
+): Promise<{ candidates: MergedCandidate[]; hidden: MergedCandidate[] }> {
   const [accounts, states] = await Promise.all([store.listAccounts(rankingId), store.listGameStates(rankingId)]);
-  const known = new Set(states.map((s) => s.uuid));
+  const stateOf = new Map(states.map((s) => [s.uuid, s.state]));
   const byUuid = new Map<string, MergedCandidate>();
   for (const a of accounts) {
     if (!a.internalId) continue;
     const last = (await store.getMajsoul(a.internalId))?.lastRefreshedAt;
     for (const g of await store.listCandidates(a.internalId)) {
-      if (known.has(g.uuid)) continue;
+      const state = stateOf.get(g.uuid);
+      if (state !== undefined && state !== 'hidden') continue;
       const fresh = last !== undefined && g.firstSeenAt === last;
       const m = byUuid.get(g.uuid);
       if (m) {
@@ -58,10 +65,15 @@ export async function mergedCandidates(store: Store, rankingId: string): Promise
       } else byUuid.set(g.uuid, { ...g, sources: [a.internalId], fresh });
     }
   }
-  return [...byUuid.values()].sort((a, b) => b.startTime - a.startTime || (a.uuid < b.uuid ? -1 : 1));
+  const games = [...byUuid.values()].sort((a, b) => b.startTime - a.startTime || (a.uuid < b.uuid ? -1 : 1));
+  return { candidates: games.filter((g) => !stateOf.has(g.uuid)), hidden: games.filter((g) => stateOf.has(g.uuid)) };
 }
 
-/** ランキングの対局（取り込み済み・除外の結果と、候補）に出てくる参加者。雀魂アカウントを選んで指定するのに使う */
+/** 候補だけ。新しい順 */
+export const mergedCandidates = async (store: Store, rankingId: string): Promise<MergedCandidate[]> =>
+  (await splitCandidates(store, rankingId)).candidates;
+
+/** ランキングの対局（取り込み済み・除外の結果と、候補・取り込み対象外）に出てくる参加者。雀魂アカウントを選んで指定するのに使う */
 export interface RankingPlayer {
   internalId: string;
   /** 一番新しい対局での名前 */
@@ -86,7 +98,8 @@ export async function rankingPlayers(store: Store, rankingId: string): Promise<R
   for (const s of await store.listGameStates(rankingId)) {
     for (const p of s.result?.players ?? []) add(s.uuid, s.result!.endTime, p.accountId, p.name);
   }
-  for (const g of await mergedCandidates(store, rankingId)) {
+  const { candidates, hidden } = await splitCandidates(store, rankingId);
+  for (const g of [...candidates, ...hidden]) {
     for (const p of g.players) add(g.uuid, g.endTime, p.accountId, p.nickname);
   }
   return [...seen]

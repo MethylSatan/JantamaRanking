@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   deleteRanking: { scope: 'ranking', roles: ['admin'] },
   refresh: { scope: 'ranking', roles: ['admin', 'host'] },
   import: { scope: 'ranking', roles: ['admin', 'host'] },
+  hide: { scope: 'ranking', roles: ['admin', 'host'] },
   exclude: { scope: 'ranking', roles: ['admin', 'host'] },
   rebuild: { scope: 'ranking', roles: ['admin', 'host'] },
   viewLogs: { scope: 'ranking', roles: ['admin', 'host'] },

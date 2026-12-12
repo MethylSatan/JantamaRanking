@@ -38,6 +38,8 @@ const OP_LABELS: Record<string, string> = {
   refresh: '候補を更新',
   import: '取り込み',
   rebuild: '作り直し',
+  hide: '取り込み対象外にする',
+  unhide: '候補に戻す',
   exclude: 'ランキングから除外',
   restore: 'ランキングに戻す',
   regeneratePublicId: '公開 URL を取り直し',
@@ -74,6 +76,9 @@ export function logSummary(entry: LogEntry): string {
     case 'removeAccount':
       if (d.byDisplayId === true) return '表示用 ID で指定';
       return accountLabel({ name: d.name, internalId: entry.target });
+    case 'hide':
+    case 'unhide':
+      return `${arr(d.uuids).length}件`;
     case 'exclude':
       return `${STATE_LABELS[String(d.from)] ?? String(d.from)}から`;
     case 'restore':

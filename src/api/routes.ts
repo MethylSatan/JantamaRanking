@@ -5,7 +5,7 @@ import { authorize, authorizeGlobal, isAdmin, PERMISSIONS, type Role, type User 
 import type { Blobs } from './blobs.ts';
 import { HttpError } from './errors.ts';
 import { randomUUID } from 'node:crypto';
-import { mergedCandidates, publishRanking, rankingPlayers } from './games.ts';
+import { mergedCandidates, publishRanking, rankingPlayers, splitCandidates } from './games.ts';
 import { MIN_REFRESH_INTERVAL_MS, newJob, type OpenMajsoul } from './jobs.ts';
 import type { Job, Profile, Ranking, RankingAccount, RankingSummary, Store } from './store.ts';
 import { discordIdOf, type Directory } from './directory.ts';
@@ -316,7 +316,7 @@ const listLogs: Handler = async (ctx, [id]) => {
   return { status: 200, body: { logs: await ctx.deps.store.listLogs(ranking.id, LOG_LIMIT) } };
 };
 
-const GAME_STATES = ['candidate', 'imported', 'excluded'] as const;
+const GAME_STATES = ['candidate', 'hidden', 'imported', 'excluded'] as const;
 
 const listGames: Handler = async (ctx, [id]) => {
   const { ranking } = await authorize(ctx.user, 'viewRanking', id!, ctx.deps.store);
@@ -325,7 +325,11 @@ const listGames: Handler = async (ctx, [id]) => {
   const { store } = ctx.deps;
   const accounts = await accountViews(store, await store.listAccounts(ranking.id));
   if (state === 'candidate') {
-    return { status: 200, body: { state, accounts, games: await mergedCandidates(store, ranking.id) } };
+    const { candidates, hidden } = await splitCandidates(store, ranking.id);
+    return { status: 200, body: { state, accounts, games: candidates, hiddenCount: hidden.length } };
+  }
+  if (state === 'hidden') {
+    return { status: 200, body: { state, accounts, games: (await splitCandidates(store, ranking.id)).hidden } };
   }
   const games = (await store.listGameStates(ranking.id))
     .filter((g) => g.state === state)
@@ -361,11 +365,16 @@ const refresh: Handler = async (ctx, [id]) => {
   return enqueue(ctx, newJob(ctx.deps.newJobId(), 'refresh', { sub: ctx.user.sub, via }, now, { rankingId: ranking.id }));
 };
 
+/** 本文の uuids（重複は除く） */
+const readUuids = (body: unknown): string[] => {
+  const raw = (body as { uuids?: unknown } | null)?.uuids;
+  if (!Array.isArray(raw) || raw.length === 0 || !raw.every(isGameUuid)) throw new HttpError(400, 'uuids is required');
+  return [...new Set(raw)];
+};
+
 const importGames: Handler = async (ctx, [id]) => {
   const { via, ranking } = await authorize(ctx.user, 'import', id!, ctx.deps.store);
-  const raw = (ctx.body() as { uuids?: unknown } | null)?.uuids;
-  if (!Array.isArray(raw) || raw.length === 0 || !raw.every(isGameUuid)) throw new HttpError(400, 'uuids is required');
-  const uuids = [...new Set(raw)];
+  const uuids = readUuids(ctx.body());
   if (uuids.length > MAX_RECORDS_PER_RUN) throw new HttpError(400, `at most ${MAX_RECORDS_PER_RUN} games`);
   // 候補（このランキングで状態を持たない、雀魂アカウントの一覧に出た対局）だけを受け付ける
   const candidates = new Set((await mergedCandidates(ctx.deps.store, ranking.id)).map((g) => g.uuid));
@@ -375,6 +384,35 @@ const importGames: Handler = async (ctx, [id]) => {
     ctx,
     newJob(ctx.deps.newJobId(), 'import', { sub: ctx.user.sub, via }, ctx.deps.now(), { rankingId: ranking.id, uuids }),
   );
+};
+
+// 候補を取り込み対象外にして、候補の一覧から隠す。ランキングには関わらないので JSON は作り直さない
+const hide: Handler = async (ctx, [id]) => {
+  const { via, ranking } = await authorize(ctx.user, 'hide', id!, ctx.deps.store);
+  const { store } = ctx.deps;
+  const uuids = readUuids(ctx.body());
+  const candidates = new Set((await mergedCandidates(store, ranking.id)).map((g) => g.uuid));
+  const unknown = uuids.filter((u) => !candidates.has(u));
+  if (unknown.length) throw new HttpError(400, `not candidates: ${unknown.join(',')}`);
+  const at = ctx.deps.now().toISOString();
+  const done = await Promise.all(uuids.map((u) => store.hideGame(ranking.id, u, ctx.user.sub, at)));
+  const changed = uuids.filter((_, i) => done[i]);
+  if (changed.length) await log(ctx, ranking.id, via, 'hide', undefined, { uuids: changed });
+  return { status: 200, body: { uuids: changed } };
+};
+
+// 取り込み対象外の対局を候補に戻す
+const unhide: Handler = async (ctx, [id]) => {
+  const { via, ranking } = await authorize(ctx.user, 'hide', id!, ctx.deps.store);
+  const { store } = ctx.deps;
+  const uuids = readUuids(ctx.body());
+  const hidden = new Set((await store.listGameStates(ranking.id)).filter((s) => s.state === 'hidden').map((s) => s.uuid));
+  const unknown = uuids.filter((u) => !hidden.has(u));
+  if (unknown.length) throw new HttpError(400, `not hidden: ${unknown.join(',')}`);
+  const done = await Promise.all(uuids.map((u) => store.unhideGame(ranking.id, u)));
+  const changed = uuids.filter((_, i) => done[i]);
+  if (changed.length) await log(ctx, ranking.id, via, 'unhide', undefined, { uuids: changed });
+  return { status: 200, body: { uuids: changed } };
 };
 
 const rebuild: Handler = async (ctx, [id]) => {
@@ -388,7 +426,8 @@ const exclude: Handler = async (ctx, [id, uuid]) => {
   const { store } = ctx.deps;
   const current = await store.getGameState(ranking.id, uuid!);
   if (current?.state === 'excluded') return { status: 200, body: { game: current } };
-  // ランキングから外せるのは取り込み済みの対局だけ。候補は取り込まずに置いておく
+  // ランキングから外せるのは取り込み済みの対局だけ。候補を隠すのは hide
+  if (current?.state === 'hidden') throw new HttpError(400, 'only imported games can be removed');
   if (!current) {
     if ((await mergedCandidates(store, ranking.id)).some((g) => g.uuid === uuid)) throw new HttpError(400, 'only imported games can be removed');
     throw new HttpError(404, 'game not found');
@@ -595,6 +634,8 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/refresh$`), refresh],
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/import$`), importGames],
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/rebuild$`), rebuild],
+  ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/hide$`), hide],
+  ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/unhide$`), unhide],
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/games/${GAME_UUID}/exclude$`), exclude],
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/games/${GAME_UUID}/restore$`), restore],
   ['POST', new RegExp(`^/api/rankings/${RANKING_ID}/public-id$`), regeneratePublicId],

@@ -27,7 +27,7 @@ import { isFinished, waitJob } from './lib/job.ts';
 import { canOnRanking } from './lib/permissions.ts';
 import { AdminHeader } from './AdminHeader.tsx';
 
-export type Tab = GameListState | 'logs' | 'settings';
+export type Tab = Exclude<GameListState, 'hidden'> | 'logs' | 'settings';
 const TABS: [Tab, string][] = [
   ['candidate', '牌譜取り込み'],
   ['imported', '取り込み済み'],
@@ -315,17 +315,29 @@ const byRank = <T extends { rank: number }>(ps: T[]) => [...ps].sort((a, b) => a
 
 function CandidatesTab(s: Shared & { data: GamesResponse | null }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  // 取り込み対象外の一覧を見ているか。一覧は見るときだけ読む
+  const [showHidden, setShowHidden] = useState(false);
+  const [hidden, setHidden] = useState<MergedCandidate[] | null>(null);
   const data = s.data?.state === 'candidate' ? s.data : null;
-  const games: MergedCandidate[] = data?.games ?? [];
+  const games: MergedCandidate[] = (showHidden ? hidden : data?.games) ?? [];
   const accounts: GamesAccount[] = data?.accounts ?? [];
 
-  useEffect(() => setSelected(new Set()), [s.version]);
+  useEffect(() => setSelected(new Set()), [s.version, showHidden]);
+  useEffect(() => {
+    if (!showHidden) return;
+    let live = true;
+    api.listGames(s.ranking.id, 'hidden').then((r) => live && r.state === 'hidden' && setHidden(r.games), s.fail);
+    return () => {
+      live = false;
+    };
+  }, [s.ranking.id, s.version, showHidden]);
 
   const rows: Row[] = games.map((g) => ({
     uuid: g.uuid,
     time: formatDateTime(g.endTime),
     kind: `${modeLabel(g.mode)} ${lengthLabel(g.subTag)}`,
-    fresh: g.fresh,
+    fresh: !showHidden && g.fresh,
     sources:
       accounts.length > 1
         ? g.sources.map((id) => accountLabel(accounts.find((a) => a.internalId === id) ?? { internalId: id })).join('・')
@@ -333,15 +345,44 @@ function CandidatesTab(s: Shared & { data: GamesResponse | null }) {
     players: byRank(g.players.map((p) => ({ rank: p.rank, name: p.nickname }))),
   }));
   const last = accounts.map((a) => a.lastRefreshedAt).filter((t): t is string => t !== undefined).sort().at(-1);
-  const fresh = games.filter((g) => g.fresh).length;
+  const fresh = data?.games.filter((g) => g.fresh).length ?? 0;
   const canImport = s.can('import');
+  const canHide = s.can('hide');
+
+  const toggleHidden = () => {
+    setHidden(null);
+    setShowHidden(!showHidden);
+  };
+
+  // 選んだ対局を取り込み対象外にする・候補に戻す
+  const act = async () => {
+    s.notify('');
+    setBusy(true);
+    try {
+      const { uuids } = await (showHidden ? api.unhide : api.hide)(s.ranking.id, [...selected]);
+      s.notify(showHidden ? `${uuids.length}件を候補に戻しました。` : `${uuids.length}件を取り込み対象外にしました。`);
+    } catch (e) {
+      s.fail(e);
+    } finally {
+      setBusy(false);
+      s.changed();
+    }
+  };
 
   return (
     <>
       {data && (
         <div class="a-status-row">
           <div class="a-grow a-sub">
-            {accounts.length === 0 ? (
+            {showHidden ? (
+              <>
+                <strong>取り込み対象外の対局</strong>
+                <br />
+                <button type="button" class="a-inline" disabled={busy} onClick={toggleHidden}>
+                  候補の一覧に戻る
+                </button>
+              </>
+            ) : accounts.length === 0 ? (
               <span class="error">
                 雀魂アカウントが指定されていません。<a href={`#/r/${s.ranking.id}/settings`}>「設定」</a>で指定してください。
               </span>
@@ -350,36 +391,53 @@ function CandidatesTab(s: Shared & { data: GamesResponse | null }) {
                 雀魂アカウント {accounts.length}件（{accounts.map((a) => accountLabel(a)).join('・')}）
                 <br />
                 {last ? `最後に更新 ${formatDateTime(last)} ・ 新しい候補 ${fresh}件` : 'まだ候補を更新していません'}
+                {data.hiddenCount > 0 && (
+                  <>
+                    <br />
+                    <button type="button" class="a-inline" disabled={busy} onClick={toggleHidden}>
+                      取り込み対象外 {data.hiddenCount}件を見る
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
-          {s.can('refresh') && (
+          {!showHidden && s.can('refresh') && (
             <button type="button" disabled={s.jobRunning || accounts.length === 0} onClick={() => void s.runJob(() => api.refresh(s.ranking.id))}>
               候補を更新
             </button>
           )}
         </div>
       )}
-      {!data && <p>読み込んでいます…</p>}
-      {data && rows.length === 0 && <p class="a-empty">候補の対局はありません。</p>}
-      {rows.length > 0 && <GameRows rows={rows} selectable={canImport} selected={selected} setSelected={setSelected} withPt={false} />}
+      {(!data || (showHidden && !hidden)) && <p>読み込んでいます…</p>}
+      {data && (!showHidden || hidden) && rows.length === 0 && (
+        <p class="a-empty">{showHidden ? '取り込み対象外の対局はありません。' : '候補の対局はありません。'}</p>
+      )}
+      {rows.length > 0 && <GameRows rows={rows} selectable={canImport || canHide} selected={selected} setSelected={setSelected} withPt={false} />}
       <p class="note a-foot">
-        新しい順です。「新」は、最後の候補の更新で新しく出てきた対局です。リーグ以外の友人戦は、取り込まずにそのまま置いておけます。
+        新しい順です。「新」は、最後の候補の更新で新しく出てきた対局です。取り込まない対局は、そのまま置いておくか、「取り込み対象外にする」で一覧から隠せます（後から戻せます）。
         <br />
         雀魂は、アカウントごとに最近の友人戦を50件までしか返しません。取りこぼさないよう、こまめに候補を更新してください。
       </p>
       <Bar status={s.status} selected={selected.size}>
-        {canImport && rows.length > 0 && (
+        {rows.length > 0 && (canImport || canHide) && (
           <>
-            {selected.size > IMPORT_LIMIT && <span class="error">一度に取り込めるのは{IMPORT_LIMIT}件までです。</span>}
-            <button
-              type="button"
-              class="primary"
-              disabled={s.jobRunning || selected.size === 0 || selected.size > IMPORT_LIMIT}
-              onClick={() => void s.runJob(() => api.importGames(s.ranking.id, [...selected]))}
-            >
-              取り込む
-            </button>
+            {!showHidden && canImport && selected.size > IMPORT_LIMIT && <span class="a-sub">一度に取り込めるのは{IMPORT_LIMIT}件までです。</span>}
+            {canHide && (
+              <button type="button" disabled={busy || s.jobRunning || selected.size === 0} onClick={() => void act()}>
+                {showHidden ? '候補に戻す' : '取り込み対象外にする'}
+              </button>
+            )}
+            {!showHidden && canImport && (
+              <button
+                type="button"
+                class="primary"
+                disabled={busy || s.jobRunning || selected.size === 0 || selected.size > IMPORT_LIMIT}
+                onClick={() => void s.runJob(() => api.importGames(s.ranking.id, [...selected]))}
+              >
+                取り込む
+              </button>
+            )}
           </>
         )}
       </Bar>
