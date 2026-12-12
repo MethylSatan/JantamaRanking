@@ -542,7 +542,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
         ) : (
           <>
             <p class="v-scope">今年打って、今月まだの人（今年の対局の多い順）</p>
-            <table class="v-table">
+            <table class="v-table v-notyet">
               <thead>
                 <tr>
                   <th class="num">#</th>
