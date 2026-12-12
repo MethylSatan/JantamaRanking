@@ -12,10 +12,9 @@ import {
   gameGroups,
   includesThisMonth,
   isGameSort,
-  joinNames,
   nextSort,
   notYetModes,
-  notYetRows,
+  notYetPeople,
   paifuUrl,
   parseRankingJson,
   periodLabel,
@@ -29,7 +28,6 @@ import {
   type ViewState,
   type ViewTab,
 } from './lib/viewer.ts';
-import type { Mode } from '../../src/ranking/index.ts';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: RankingJson; view: ViewState };
 
@@ -210,10 +208,10 @@ function Menu({ onRange, notYetHref }: { onRange?: () => void; notYetHref?: stri
 function Ranking({ id, data, view, now, setView }: PageProps) {
   const tabs = useMemo(() => viewTabs(data.games), [data]);
   const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
-  // 期間は残す（戻ったときに、見ていた年を開くため）
+  // 四麻か三麻と期間は残す（戻ったときに、見ていたランキングを開くため）
   const notYetHref =
     modes.length > 0
-      ? `?${queryFromState(id, { ...view, tab: 'notyet', mode: modes.includes(view.mode) ? view.mode : modes[0]!, q: '', sort: 'rank', desc: false })}`
+      ? `?${queryFromState(id, { ...view, tab: 'notyet', q: '', sort: 'rank', desc: false })}`
       : undefined;
   const [searching, setSearching] = useState(view.q !== '');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -524,10 +522,11 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   );
 }
 
-/** 今月まだの人一覧のページ。四麻と三麻の両方に今年の対局があるときだけ、切り替えを出す */
-function NotYetPage({ id, data, view, now, setView }: PageProps) {
+/** 今月まだの人一覧のページ。四麻と三麻をまとめた、1人1行の表。四麻・三麻の列は、今年の対局が両方にあるときだけ出す */
+function NotYetPage({ id, data, view, now }: PageProps) {
   const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
-  const mode = modes.includes(view.mode) ? view.mode : modes[0];
+  const rows = useMemo(() => notYetPeople(data.games, modes, now), [data, modes, now]);
+  const both = modes.length > 1;
   return (
     <>
       <Header
@@ -536,81 +535,41 @@ function NotYetPage({ id, data, view, now, setView }: PageProps) {
         back={`?${queryFromState(id, { ...view, tab: 'ranking' })}`}
       />
       <main class="v-main v-no-tabs">
-        {modes.length > 1 && (
-          <div class="v-modes" role="group" aria-label="四麻と三麻の切り替え">
-            {modes.map((m) => (
-              <button type="button" key={m} aria-pressed={m === mode} onClick={() => setView({ mode: m })}>
-                {modeLabel(m)}
-              </button>
-            ))}
-          </div>
+        {modes.length === 0 ? (
+          <p class="v-empty">今年の対局はまだありません。</p>
+        ) : rows.length === 0 ? (
+          <p class="v-empty">今年打った人は、みんな今月も打っています。</p>
+        ) : (
+          <>
+            <p class="v-scope">今年打って、今月まだの人（今年の対局の多い順）</p>
+            <table class="v-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>名前</th>
+                  {both && modes.map((m) => <th class="center" key={m}>{modeLabel(m)}</th>)}
+                  <th class="num">今年の対局</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.key}>
+                    <td class="num">{i + 1}</td>
+                    <td class="name">{r.name}</td>
+                    {both &&
+                      modes.map((m) => (
+                        <td class="center" key={m}>
+                          {r.status[m] === 'notyet' ? <strong>まだ</strong> : r.status[m] === 'played' ? '◯' : ''}
+                        </td>
+                      ))}
+                    <td class="num">{r.games}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
-        {mode ? <NotYetList key={mode} data={data} mode={mode} now={now} /> : <p class="v-empty">今年の対局はまだありません。</p>}
       </main>
-    </>
-  );
-}
-
-function NotYetList({ data, mode, now }: { data: RankingJson; mode: Mode; now: number }) {
-  const rows = useMemo(() => notYetRows(data.games, mode, now), [data, mode, now]);
-  const line = joinNames(rows);
-  const lineRef = useRef<HTMLParagraphElement>(null);
-  const [copied, setCopied] = useState<'ok' | 'ng' | ''>('');
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(line);
-      setCopied('ok');
-    } catch {
-      // コピーできないときは、文を選んだ状態にして手で写してもらう
-      const range = document.createRange();
-      if (lineRef.current) range.selectNodeContents(lineRef.current);
-      getSelection()?.removeAllRanges();
-      getSelection()?.addRange(range);
-      setCopied('ng');
-    }
-  };
-
-  const scope = <p class="v-scope">今年{modeLabel(mode)}を打って、今月まだの人（今年の対局の多い順）</p>;
-  if (rows.length === 0) {
-    return (
-      <>
-        {scope}
-        <p class="v-empty">今年{modeLabel(mode)}を打った人は、みんな今月も打っています。</p>
-      </>
-    );
-  }
-  return (
-    <>
-      {scope}
-      <div class="v-copyline">
-        <p ref={lineRef}>{line}</p>
-        <button type="button" onClick={copy}>
-          名前をコピー
-        </button>
-      </div>
-      <p class="v-copied" aria-live="polite">
-        {copied === 'ok' && <span class="success">コピーしました</span>}
-        {copied === 'ng' && <span class="error">コピーできませんでした。選んだ文をコピーしてください</span>}
-      </p>
-      <table class="v-table">
-        <thead>
-          <tr>
-            <th class="num">#</th>
-            <th>名前</th>
-            <th class="num">今年の対局</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td class="num">{r.rank}</td>
-              <td class="name">{r.name}</td>
-              <td class="num">{r.games}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </>
   );
 }

@@ -7,11 +7,10 @@ import {
   defaultMode,
   gameGroups,
   includesThisMonth,
-  joinNames,
   matchesName,
   nextSort,
   notYetModes,
-  notYetRows,
+  notYetPeople,
   parseRankingJson,
   paifuUrl,
   periodLabel,
@@ -119,12 +118,16 @@ test('並べ替え: 同じ値は順位の順、同じ列をもう一度で逆順
   assert.deepEqual(nextSort(base, 'name'), { sort: 'name', desc: false });
 });
 
-test('今月まだの人と1行の文', () => {
-  // 三麻は今年10月だけ → 3人とも今月まだ
-  const rows = notYetRows(games, '3p', now);
-  assert.equal(rows.length, 3);
-  assert.equal(joinNames(rows), rows.map((r) => r.name).join('　'));
-  assert.deepEqual(notYetRows(games, '4p', now), []);
+test('今月まだの人一覧: 四麻と三麻をまとめて1人1行', () => {
+  // 三麻は今年10月だけ → 3人とも三麻が今月まだ。四麻だけの ＴＡＮＵＫＩ は今月打ったので出ない
+  const rows = notYetPeople(games, ['4p', '3p'], now);
+  assert.deepEqual(rows.map((r) => [r.name, r.games, r.status]), [
+    ['うさぎ', 2, { '4p': 'played', '3p': 'notyet' }],
+    ['かめ', 2, { '4p': 'played', '3p': 'notyet' }],
+    ['きつね', 2, { '4p': 'played', '3p': 'notyet' }],
+  ]);
+  assert.deepEqual(notYetPeople(games, ['3p'], now).map((r) => [r.games, r.status]), [[1, { '3p': 'notyet' }], [1, { '3p': 'notyet' }], [1, { '3p': 'notyet' }]]);
+  assert.deepEqual(notYetPeople(games, ['4p'], now), []);
 });
 
 test('既定の期間は対局のある最新の年。対局が無ければ全期間', () => {
