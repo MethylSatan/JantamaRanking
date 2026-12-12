@@ -543,7 +543,7 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   );
 }
 
-/** 今月まだの人一覧のページ。今年打った人を全員、四麻と三麻をまとめた1人1行の表で出す。四麻・三麻の列は、今年の対局が片方にしか無くても両方出す（今年打っていない方は空欄） */
+/** 今月まだの人一覧のページ。今年打った人を全員、四麻と三麻をまとめた1人1行の表で出す。四麻・三麻の列は、今年の対局が片方にしか無くても両方出す（今年打っていない方も「まだ」） */
 function NotYetPage({ id, data, view, now }: PageProps) {
   const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
   const rows = useMemo(() => notYetPeople(data.games, modes, now), [data, modes, now]);
@@ -576,7 +576,7 @@ function NotYetPage({ id, data, view, now }: PageProps) {
                     <td class="name">{r.name}</td>
                     {MODES.map((m) => (
                       <td class="center" key={m}>
-                        {r.status[m] && <MonthMark played={r.status[m] === 'played'} />}
+                        <MonthMark played={r.status[m] === 'played'} />
                       </td>
                     ))}
                     <td class="num">{r.games}</td>

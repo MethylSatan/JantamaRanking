@@ -208,13 +208,13 @@ export function playerRows(games: GameResult[], s: ViewState): { game: GameResul
 /** 雀魂の牌譜を開く URL */
 export const paifuUrl = (uuid: string): string => `https://game.mahjongsoul.com/?paipu=${encodeURIComponent(uuid)}`;
 
-/** 今月まだの人一覧の1人分。status は四麻・三麻ごとに、今月まだか打ったか（今年打っていない方は無し） */
+/** 今月まだの人一覧の1人分。status は四麻・三麻ごとに、今月まだか打ったか（今年打っていない方も、まだ） */
 export interface NotYetPerson {
   key: string;
   name: string;
   /** 今年の対局数（modes の合計） */
   games: number;
-  status: Partial<Record<Mode, 'notyet' | 'played'>>;
+  status: Record<Mode, 'notyet' | 'played'>;
 }
 
 /** 今月まだの人一覧。今年打った人を全員、今月まだかどうかを付けて、1人1行で、今年の対局の多い順に（期間と名前の絞り込みは効かない） */
@@ -224,7 +224,7 @@ export function notYetPeople(games: GameResult[], modes: Mode[], now: number): N
   for (const m of modes) {
     const notYet = new Set(notPlayedThisMonth(games, m, now).map((r) => r.key));
     for (const r of aggregate(games, m, year)) {
-      const p = people.get(r.key) ?? { key: r.key, name: r.name, games: 0, status: {} };
+      const p = people.get(r.key) ?? { key: r.key, name: r.name, games: 0, status: { '4p': 'notyet', '3p': 'notyet' } };
       p.games += r.games;
       p.status[m] = notYet.has(r.key) ? 'notyet' : 'played';
       people.set(r.key, p);
