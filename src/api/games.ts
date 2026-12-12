@@ -9,7 +9,7 @@ export interface RankingJson {
   version: 1;
   name: string;
   generatedAt: string;
-  /** 「今月」の列と「今月まだ」のタブを出すか（ランキングの設定） */
+  /** 「今月」の列と「今月まだの人一覧」のページを出すか（ランキングの設定） */
   showThisMonth: boolean;
   /** 取り込み済みの対局の結果。終了時刻の順（同時刻は uuid の順） */
   games: GameResult[];

@@ -24,7 +24,7 @@ export interface Ranking {
   /** 公開の URL に使う、推測されない値（ランキング ID とは別） */
   publicId: string;
   state: RankingState;
-  /** 「今月」の列と「今月まだ」のタブを閲覧の画面に出すか。無ければ出さない */
+  /** 「今月」の列と「今月まだの人一覧」のページを閲覧の画面に出すか。無ければ出さない */
   showThisMonth?: boolean;
   createdBy: string;
   createdAt: string;

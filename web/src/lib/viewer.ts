@@ -21,7 +21,7 @@ export interface RankingJson {
   version: 1;
   name: string;
   generatedAt: string;
-  /** 「今月」の列と「今月まだ」のタブを出すか（ランキングの設定。古い JSON には無い） */
+  /** 「今月」の列と「今月まだの人一覧」のページを出すか（ランキングの設定。古い JSON には無い） */
   showThisMonth: boolean;
   games: GameResult[];
 }
@@ -34,6 +34,7 @@ export function parseRankingJson(v: unknown): RankingJson {
   return { version: 1, name: o.name, generatedAt: String(o.generatedAt ?? ''), showThisMonth: o.showThisMonth === true, games: o.games };
 }
 
+/** notyet は下のタブではなく、メニューから開く別のページ（今月まだの人一覧） */
 export type Tab = 'ranking' | 'notyet' | 'games';
 export type PeriodChoice = { kind: 'all' } | { kind: 'year'; year: number } | { kind: 'range'; from: string; to: string };
 /** score・pt は対局のタブだけ（1人ずつの行で並べる）。ほかはランキングのタブ */
@@ -66,7 +67,7 @@ export function defaultMode(games: GameResult[]): Mode {
 
 /**
  * URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は対局のある最新の年、順位の順）。
- * 今月の参加を出さないランキングでは、今月まだの人のタブも今月の列での並べ替えも無い
+ * 今月の参加を出さないランキングでは、今月まだの人一覧のページも今月の列での並べ替えも無い
  */
 export function stateFromQuery(params: URLSearchParams, games: GameResult[], showThisMonth: boolean): ViewState {
   const m = params.get('mode');
@@ -206,6 +207,13 @@ export const paifuUrl = (uuid: string): string => `https://game.mahjongsoul.com/
 /** 今月まだの人（今年・選んだ四麻か三麻。期間と名前の絞り込みは効かない） */
 export const notYetRows = (games: GameResult[], mode: Mode, now: number): RankingRow[] => notPlayedThisMonth(games, mode, now);
 
+/** 今月まだの人一覧を出せる四麻・三麻（今年の対局があるもの）。今月の参加を出さないランキングでは無し */
+export function notYetModes(games: GameResult[], now: number, showThisMonth: boolean): Mode[] {
+  if (!showThisMonth) return [];
+  const thisYear = Number(businessYear(now));
+  return MODES.filter((m) => yearsOf(games, m).includes(thisYear));
+}
+
 /** 旧「ちのちゃん向け」シートと同じく、名前を全角スペースでつないだ1行 */
 export const joinNames = (rows: RankingRow[]): string => rows.map((r) => r.name).join('　');
 
@@ -229,7 +237,7 @@ export function includesThisMonth(c: PeriodChoice, now: number): boolean {
 export interface ViewTab {
   id: string;
   mode: Mode;
-  /** 期間（年・全期間）か、今月まだの人か、対局か */
+  /** 期間（年・全期間）か、対局か */
   label: string;
   patch: Pick<ViewState, 'mode' | 'tab'> & Partial<Pick<ViewState, 'period' | 'sort' | 'desc'>>;
 }
@@ -237,11 +245,10 @@ export interface ViewTab {
 const MODES: Mode[] = ['4p', '3p'];
 
 /**
- * タブの一覧。年ごと（新しい順、四麻・三麻の順）→ 全期間 → 今月まだの人 → 対局。
- * 対局の無い年・四麻か三麻は出さない。今月まだの人は、今月の参加を出すランキングで、今年の対局があるときだけ。
+ * タブの一覧。年ごと（新しい順、四麻・三麻の順）→ 全期間 → 対局。対局の無い年・四麻か三麻は出さない。
  * 対局のタブは期間を変えない（今見ている年・全期間・指定の期間のまま）。並びは日時の順に戻す
  */
-export function viewTabs(games: GameResult[], now: number, showThisMonth: boolean): ViewTab[] {
+export function viewTabs(games: GameResult[]): ViewTab[] {
   const byMode = new Map(MODES.map((m) => [m, yearsOf(games, m)]));
   const tabs: ViewTab[] = [];
   for (const y of yearsOf(games)) {
@@ -252,12 +259,6 @@ export function viewTabs(games: GameResult[], now: number, showThisMonth: boolea
   for (const m of MODES) {
     if (byMode.get(m)!.length > 0) tabs.push({ id: `${m}-all`, mode: m, label: '全期間', patch: { mode: m, tab: 'ranking', period: { kind: 'all' } } });
   }
-  if (showThisMonth) {
-    const thisYear = Number(businessYear(now));
-    for (const m of MODES) {
-      if (byMode.get(m)!.includes(thisYear)) tabs.push({ id: `${m}-notyet`, mode: m, label: '今月まだ', patch: { mode: m, tab: 'notyet' } });
-    }
-  }
   for (const m of MODES) {
     if (byMode.get(m)!.length > 0) tabs.push({ id: `${m}-games`, mode: m, label: '対局', patch: { mode: m, tab: 'games', sort: 'rank', desc: false } });
   }
@@ -266,7 +267,6 @@ export function viewTabs(games: GameResult[], now: number, showThisMonth: boolea
 
 /** 今の状態に当たるタブの id。期間を指定しているときは、どのタブでもない（空文字） */
 export function currentTabId(s: ViewState): string {
-  if (s.tab === 'notyet') return `${s.mode}-notyet`;
   if (s.tab === 'games') return `${s.mode}-games`;
   if (s.period.kind === 'all') return `${s.mode}-all`;
   if (s.period.kind === 'year') return `${s.mode}-${s.period.year}`;

@@ -1,7 +1,8 @@
 // 閲覧の画面: /ranking.html?id=<公開 ID>。ログインなしで、ランキングを見て並べ替え・絞り込みする。
 // 絞り込みの状態は URL のクエリに持たせ、URL を渡せば同じ表を開ける。
 // 構成: 上に固定した1行のヘッダー（名前・更新日時・名前の絞り込み・メニュー）、表（見出しの行も固定）、
-// 下に固定したタブ（四麻 / 三麻 × 年・全期間、今月まだ。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
+// 下に固定したタブ（四麻 / 三麻 × 年・全期間・対局。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
+// 今月まだの人一覧（tab=notyet）は、メニューから開く別のページ。行き来はふつうのリンクなので、ブラウザの戻るが効く。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, RefObject } from 'preact';
@@ -13,6 +14,7 @@ import {
   isGameSort,
   joinNames,
   nextSort,
+  notYetModes,
   notYetRows,
   paifuUrl,
   parseRankingJson,
@@ -27,9 +29,11 @@ import {
   type ViewState,
   type ViewTab,
 } from './lib/viewer.ts';
+import type { Mode } from '../../src/ranking/index.ts';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: RankingJson; view: ViewState };
 
+const NOT_YET_TITLE = '今月まだの人一覧';
 const NOT_FOUND = 'ランキングが見つかりません。非公開になったか、URL が古い可能性があります。主催者に新しい URL を確かめてください。';
 
 export function ViewerApp() {
@@ -48,8 +52,9 @@ export function ViewerApp() {
         if (res.status === 403 || res.status === 404) return setLoad({ state: 'error', message: NOT_FOUND });
         if (!res.ok) throw new Error(String(res.status));
         const data = parseRankingJson(await res.json());
-        setLoad({ state: 'ready', data, view: stateFromQuery(new URLSearchParams(location.search), data.games, data.showThisMonth) });
-        document.title = `${data.name} | 友人戦ランキング`;
+        const view = stateFromQuery(new URLSearchParams(location.search), data.games, data.showThisMonth);
+        setLoad({ state: 'ready', data, view });
+        document.title = view.tab === 'notyet' ? `${NOT_YET_TITLE} | ${data.name}` : `${data.name} | 友人戦ランキング`;
       } catch {
         setLoad({ state: 'error', message: '読み込めませんでした。時間をおいて、ページを再読み込みしてください。' });
       }
@@ -64,7 +69,10 @@ export function ViewerApp() {
       return { ...l, view };
     });
 
-  if (load.state === 'ready') return <Ranking data={load.data} view={load.view} now={now} setView={setView} />;
+  if (load.state === 'ready') {
+    const Page = load.view.tab === 'notyet' ? NotYetPage : Ranking;
+    return <Page id={id} data={load.data} view={load.view} now={now} setView={setView} />;
+  }
   return (
     <>
       <Header title="友人戦ランキング" />
@@ -74,6 +82,14 @@ export function ViewerApp() {
       </main>
     </>
   );
+}
+
+interface PageProps {
+  id: string;
+  data: RankingJson;
+  view: ViewState;
+  now: number;
+  setView: (p: Partial<ViewState>) => void;
 }
 
 /** 要素の高さを CSS の変数に入れる（固定した部分の下・上に、表の見出しや余白を合わせる） */
@@ -94,16 +110,20 @@ const SearchIcon = () => (
   </svg>
 );
 
-/** 上に固定する1行のヘッダー。actions は右のボタン、children は2行目（名前の入力・期間の指定。使うときだけ） */
+/** 上に固定する1行のヘッダー。back は左の戻るリンクの行き先、actions は右のボタン、children は2行目（名前の入力・期間の指定。使うときだけ） */
 function Header({
   title,
   updated,
   actions,
   onRange,
+  notYetHref,
+  back,
   children,
 }: {
   title: string;
   updated?: string;
+  back?: string;
+  notYetHref?: string;
   actions?: ComponentChildren;
   onRange?: () => void;
   children?: ComponentChildren;
@@ -113,20 +133,27 @@ function Header({
   return (
     <header class="v-bar" ref={ref}>
       <div class="v-gut v-title">
+        {back && (
+          <a class="v-icon-button v-back" href={back} aria-label="ランキングに戻る" title="ランキングに戻る">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M12.5 4 6.5 10l6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </a>
+        )}
         <div class="v-title-text">
           <h1>{title}</h1>
           {updated && <span class="v-updated">{updated}</span>}
         </div>
         {actions}
-        <Menu onRange={onRange} />
+        <Menu onRange={onRange} notYetHref={notYetHref} />
       </div>
       {children && <div class="v-gut v-row2">{children}</div>}
     </header>
   );
 }
 
-/** 期間の指定、サイト名と、ほかのページへのリンク。外側を押すか Esc で閉じる */
-function Menu({ onRange }: { onRange?: () => void }) {
+/** 期間の指定、今月まだの人一覧、サイト名と、ほかのページへのリンク。外側を押すか Esc で閉じる */
+function Menu({ onRange, notYetHref }: { onRange?: () => void; notYetHref?: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -160,19 +187,18 @@ function Menu({ onRange }: { onRange?: () => void }) {
       </button>
       <nav class="v-menu" id="v-menu" ref={nav} aria-label="メニュー" hidden={!open}>
         {onRange && (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onRange();
-              }}
-            >
-              期間を指定して見る…
-            </button>
-            <hr />
-          </>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onRange();
+            }}
+          >
+            期間を指定して見る…
+          </button>
         )}
+        {notYetHref && <a href={notYetHref}>{NOT_YET_TITLE}</a>}
+        {(onRange || notYetHref) && <hr />}
         <p class="v-menu-site">友人戦ランキング</p>
         <a href="help.html">使い方</a>
         <a href="privacy.html">プライバシーポリシー</a>
@@ -181,13 +207,18 @@ function Menu({ onRange }: { onRange?: () => void }) {
   );
 }
 
-function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewState; now: number; setView: (p: Partial<ViewState>) => void }) {
-  const tabs = useMemo(() => viewTabs(data.games, now, data.showThisMonth), [data, now]);
+function Ranking({ id, data, view, now, setView }: PageProps) {
+  const tabs = useMemo(() => viewTabs(data.games), [data]);
+  const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
+  // 期間は残す（戻ったときに、見ていた年を開くため）
+  const notYetHref =
+    modes.length > 0
+      ? `?${queryFromState(id, { ...view, tab: 'notyet', mode: modes.includes(view.mode) ? view.mode : modes[0]!, q: '', sort: 'rank', desc: false })}`
+      : undefined;
   const [searching, setSearching] = useState(view.q !== '');
   const searchRef = useRef<HTMLInputElement>(null);
-  const notYet = view.tab === 'notyet';
   const p = view.period;
-  const showSearch = !notYet && (searching || view.q !== '');
+  const showSearch = searching || view.q !== '';
 
   useEffect(() => {
     if (searching) searchRef.current?.focus();
@@ -210,16 +241,15 @@ function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewSt
       <Header
         title={data.name}
         updated={data.generatedAt ? `${formatDateTime(data.generatedAt)} 更新` : undefined}
+        notYetHref={notYetHref}
         onRange={() => setView({ tab: view.tab === 'games' ? 'games' : 'ranking', period: { kind: 'range', from: '', to: '' } })}
         actions={
-          !notYet && (
-            <button type="button" class="v-icon-button" aria-label="名前で絞り込む" aria-pressed={showSearch} onClick={toggleSearch}>
-              <SearchIcon />
-            </button>
-          )
+          <button type="button" class="v-icon-button" aria-label="名前で絞り込む" aria-pressed={showSearch} onClick={toggleSearch}>
+            <SearchIcon />
+          </button>
         }
       >
-        {!notYet && p.kind === 'range' && (
+        {p.kind === 'range' && (
           <span class="v-range">
             <span class="v-range-mode">{modeLabel(view.mode)}</span>
             <input
@@ -266,9 +296,7 @@ function Ranking({ data, view, now, setView }: { data: RankingJson; view: ViewSt
         )}
       </Header>
       <main class="v-main">
-        {notYet ? (
-          <NotYet data={data} view={view} now={now} />
-        ) : view.tab === 'games' ? (
+        {view.tab === 'games' ? (
           <Games data={data} view={view} setView={setView} />
         ) : (
           <RankingTable data={data} view={view} now={now} setView={setView} />
@@ -496,8 +524,35 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   );
 }
 
-function NotYet({ data, view, now }: { data: RankingJson; view: ViewState; now: number }) {
-  const rows = useMemo(() => notYetRows(data.games, view.mode, now), [data, view.mode, now]);
+/** 今月まだの人一覧のページ。四麻と三麻の両方に今年の対局があるときだけ、切り替えを出す */
+function NotYetPage({ id, data, view, now, setView }: PageProps) {
+  const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
+  const mode = modes.includes(view.mode) ? view.mode : modes[0];
+  return (
+    <>
+      <Header
+        title={NOT_YET_TITLE}
+        updated={data.generatedAt ? `${data.name}・${formatDateTime(data.generatedAt)} 更新` : data.name}
+        back={`?${queryFromState(id, { ...view, tab: 'ranking' })}`}
+      />
+      <main class="v-main v-no-tabs">
+        {modes.length > 1 && (
+          <div class="v-modes" role="group" aria-label="四麻と三麻の切り替え">
+            {modes.map((m) => (
+              <button type="button" key={m} aria-pressed={m === mode} onClick={() => setView({ mode: m })}>
+                {modeLabel(m)}
+              </button>
+            ))}
+          </div>
+        )}
+        {mode ? <NotYetList key={mode} data={data} mode={mode} now={now} /> : <p class="v-empty">今年の対局はまだありません。</p>}
+      </main>
+    </>
+  );
+}
+
+function NotYetList({ data, mode, now }: { data: RankingJson; mode: Mode; now: number }) {
+  const rows = useMemo(() => notYetRows(data.games, mode, now), [data, mode, now]);
   const line = joinNames(rows);
   const lineRef = useRef<HTMLParagraphElement>(null);
   const [copied, setCopied] = useState<'ok' | 'ng' | ''>('');
@@ -516,12 +571,12 @@ function NotYet({ data, view, now }: { data: RankingJson; view: ViewState; now: 
     }
   };
 
-  const scope = <p class="v-scope">今年{modeLabel(view.mode)}を打って、今月まだの人（今年の対局の多い順）</p>;
+  const scope = <p class="v-scope">今年{modeLabel(mode)}を打って、今月まだの人（今年の対局の多い順）</p>;
   if (rows.length === 0) {
     return (
       <>
         {scope}
-        <p class="v-empty">今年{modeLabel(view.mode)}を打った人は、みんな今月も打っています。</p>
+        <p class="v-empty">今年{modeLabel(mode)}を打った人は、みんな今月も打っています。</p>
       </>
     );
   }

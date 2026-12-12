@@ -1020,6 +1020,11 @@ select {
   margin-right: -0.5rem;
 }
 
+.v-icon-button.v-back {
+  margin-left: -0.5rem;
+  margin-right: 0;
+}
+
 .v-icon-button[aria-pressed='true'] {
   color: var(--gold);
 }
@@ -1076,6 +1081,11 @@ select {
   padding-bottom: 0.5rem;
 }
 
+/* 名前の入力も期間の指定も出していないとき */
+.v-row2:empty {
+  display: none;
+}
+
 .v-search,
 .v-range {
   display: flex;
@@ -1113,6 +1123,24 @@ select {
   max-width: 60rem;
   margin: 0 auto;
   padding: 0 max(1rem, env(safe-area-inset-right, 0px)) calc(var(--tabs-h, 3.5rem) + 1.5rem) max(1rem, env(safe-area-inset-left, 0px));
+}
+
+.v-main.v-no-tabs {
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* 今月まだの人一覧の、四麻 / 三麻の切り替え */
+.v-modes {
+  display: flex;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+}
+
+.v-modes button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: bold;
 }
 
 .v-empty {

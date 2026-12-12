@@ -10,6 +10,7 @@ import {
   joinNames,
   matchesName,
   nextSort,
+  notYetModes,
   notYetRows,
   parseRankingJson,
   paifuUrl,
@@ -65,7 +66,7 @@ test('クエリと状態の行き来', () => {
   assert.deepEqual(stateFromQuery(new URLSearchParams(q), games, true), s);
 
   assert.deepEqual(stateFromQuery(new URLSearchParams('year=all'), games, true).period, { kind: 'all' });
-  // 今月の参加を出さないランキングでは、今月まだのタブと今月の列での並べ替えは既定に戻る
+  // 今月の参加を出さないランキングでは、今月まだの人一覧と今月の列での並べ替えは既定に戻る
   const off = stateFromQuery(new URLSearchParams('tab=notyet&sort=thisMonth'), games, false);
   assert.equal(off.tab, 'ranking');
   assert.equal(off.sort, 'rank');
@@ -135,21 +136,26 @@ test('既定の期間は対局のある最新の年。対局が無ければ全�
   assert.deepEqual(stateFromQuery(new URLSearchParams('mode=3p'), games, true).period, { kind: 'year', year: 2026 });
 });
 
-test('下のタブ: 年ごと（四麻・三麻）→ 全期間 → 今月まだ。対局の無いものは出さない', () => {
+test('下のタブ: 年ごと（四麻・三麻）→ 全期間 → 対局。対局の無いものは出さない', () => {
   assert.deepEqual(
-    viewTabs(games, now, true).map((t) => t.id),
-    ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all', '4p-notyet', '3p-notyet', '4p-games', '3p-games'],
+    viewTabs(games).map((t) => t.id),
+    ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all', '4p-games', '3p-games'],
   );
-  // 今年の対局が無ければ、今年と今月まだのタブは無い
-  assert.deepEqual(viewTabs([games[0]!], now, true).map((t) => t.id), ['4p-2025', '4p-all', '4p-games']);
+  // 今年の対局が無ければ、今年のタブは無い
+  assert.deepEqual(viewTabs([games[0]!]).map((t) => t.id), ['4p-2025', '4p-all', '4p-games']);
   // 三麻だけなら、四麻のタブは無い
-  assert.deepEqual(viewTabs([games[2]!], now, true).map((t) => t.id), ['3p-2026', '3p-all', '3p-notyet', '3p-games']);
-  assert.deepEqual(viewTabs([], now, true), []);
-  // 今月の参加を出さないランキングでは、今月まだのタブは無い
-  assert.deepEqual(viewTabs(games, now, false).map((t) => t.id), ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all', '4p-games', '3p-games']);
+  assert.deepEqual(viewTabs([games[2]!]).map((t) => t.id), ['3p-2026', '3p-all', '3p-games']);
+  assert.deepEqual(viewTabs([]), []);
   // タブを押した状態から、同じタブに戻る
-  for (const t of viewTabs(games, now, true)) assert.equal(currentTabId({ ...base, ...t.patch }), t.id);
+  for (const t of viewTabs(games)) assert.equal(currentTabId({ ...base, ...t.patch }), t.id);
   assert.equal(currentTabId({ ...base, period: { kind: 'range', from: '2026-01-01', to: '' } }), '');
+});
+
+test('今月まだの人一覧を出せるのは、今月の参加を出すランキングで、今年の対局がある四麻・三麻だけ', () => {
+  assert.deepEqual(notYetModes(games, now, true), ['4p', '3p']);
+  assert.deepEqual(notYetModes([games[0]!, games[2]!], now, true), ['3p']);
+  assert.deepEqual(notYetModes([games[0]!], now, true), []);
+  assert.deepEqual(notYetModes(games, now, false), []);
 });
 
 test('今月の列を出すのは、期間に今月が入るときだけ', () => {
