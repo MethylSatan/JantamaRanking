@@ -13,7 +13,6 @@ import {
   notYetPeople,
   parseRankingJson,
   paifuUrl,
-  periodLabel,
   playerRows,
   queryFromState,
   rankingRows,
@@ -78,8 +77,6 @@ test('期間', () => {
   assert.equal(toPeriod({ kind: 'all' }), undefined);
   assert.deepEqual(toPeriod({ kind: 'year', year: 2025 }), { from: '2025-01-01', to: '2025-12-31' });
   assert.deepEqual(toPeriod({ kind: 'range', from: '', to: '2026-03-31' }), { from: undefined, to: '2026-03-31' });
-  assert.equal(periodLabel({ kind: 'range', from: '2026-01-01', to: '' }), '2026/01/01〜');
-  assert.equal(periodLabel({ kind: 'year', year: 2025 }), '2025年');
 });
 
 test('名前は全角・半角、大文字・小文字、ひらがな・カタカナを区別せずに部分一致', () => {
@@ -139,15 +136,17 @@ test('既定の期間は対局のある最新の年。対局が無ければ全�
   assert.deepEqual(stateFromQuery(new URLSearchParams('mode=3p'), games, true).period, { kind: 'year', year: 2026 });
 });
 
-test('下のタブ: 年ごと（四麻・三麻）→ 全期間 → 対局。対局の無いものは出さない', () => {
+test('下のタブ: 最新の年（四麻・三麻）→ 対局 → 全期間 → 前の年。対局の無いものは出さない', () => {
   assert.deepEqual(
     viewTabs(games).map((t) => t.id),
-    ['4p-2026', '3p-2026', '4p-2025', '4p-all', '3p-all', '4p-games', '3p-games'],
+    ['4p-2026', '3p-2026', '4p-games', '3p-games', '4p-all', '3p-all', '4p-2025'],
   );
   // 今年の対局が無ければ、今年のタブは無い
-  assert.deepEqual(viewTabs([games[0]!]).map((t) => t.id), ['4p-2025', '4p-all', '4p-games']);
+  assert.deepEqual(viewTabs([games[0]!]).map((t) => t.id), ['4p-2025', '4p-games', '4p-all']);
+  // 最新の年は四麻・三麻ごとに見る
+  assert.deepEqual(viewTabs([games[0]!, games[2]!]).map((t) => t.id), ['4p-2025', '3p-2026', '4p-games', '3p-games', '4p-all', '3p-all']);
   // 三麻だけなら、四麻のタブは無い
-  assert.deepEqual(viewTabs([games[2]!]).map((t) => t.id), ['3p-2026', '3p-all', '3p-games']);
+  assert.deepEqual(viewTabs([games[2]!]).map((t) => t.id), ['3p-2026', '3p-games', '3p-all']);
   assert.deepEqual(viewTabs([]), []);
   // タブを押した状態から、同じタブに戻る
   for (const t of viewTabs(games)) assert.equal(currentTabId({ ...base, ...t.patch }), t.id);
@@ -187,6 +186,12 @@ test('対局のタブ: 新しい順、名前で絞るとその人の行だけ。
   assert.deepEqual(top.map((r) => [r.player.name, r.player.score]), [['ＴＡＮＵＫＩ', 40000], ['うさぎ', 40000]]);
   assert.equal(playerRows(games, { ...all, sort: 'score', desc: false })[0]!.player.score, 10000);
   assert.match(paifuUrl(games[0]!.uuid), /^https:\/\/game\.mahjongsoul\.com\/\?paipu=/);
+});
+
+test('対局のタブの期間: 既定とタブを押したときは全期間。URL に年があればその年', () => {
+  assert.deepEqual(stateFromQuery(new URLSearchParams('tab=games'), games, false).period, { kind: 'all' });
+  assert.deepEqual(stateFromQuery(new URLSearchParams('tab=games&year=2026'), games, false).period, { kind: 'year', year: 2026 });
+  for (const t of viewTabs(games).filter((t) => t.patch.tab === 'games')) assert.deepEqual(t.patch.period, { kind: 'all' });
 });
 
 test('対局のタブの URL: 並べ方はスコア・pt だけ。ランキングのタブではスコア・pt は順位に戻す', () => {

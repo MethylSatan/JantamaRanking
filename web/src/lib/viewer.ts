@@ -66,12 +66,14 @@ export function defaultMode(games: GameResult[]): Mode {
 }
 
 /**
- * URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は対局のある最新の年、順位の順）。
+ * URL のクエリから状態を作る。無い・おかしい値は既定（四麻か三麻は対局から、期間は対局のある最新の年（対局のタブは全期間）、順位の順）。
  * 今月の参加を出さないランキングでは、今月まだの人一覧のページも今月の列での並べ替えも無い
  */
 export function stateFromQuery(params: URLSearchParams, games: GameResult[], showThisMonth: boolean): ViewState {
   const m = params.get('mode');
   const mode: Mode = m === '4p' || m === '3p' ? m : defaultMode(games);
+  const t = params.get('tab');
+  const tab: Tab = t === 'games' ? 'games' : showThisMonth && t === 'notyet' ? 'notyet' : 'ranking';
   const year = params.get('year');
   const from = params.get('from') ?? '';
   const to = params.get('to') ?? '';
@@ -80,12 +82,11 @@ export function stateFromQuery(params: URLSearchParams, games: GameResult[], sho
   else if (year && /^\d{4}$/.test(year)) period = { kind: 'year', year: Number(year) };
   else if ((from && DATE_RE.test(from)) || (to && DATE_RE.test(to)))
     period = { kind: 'range', from: DATE_RE.test(from) ? from : '', to: DATE_RE.test(to) ? to : '' };
+  else if (tab === 'games') period = { kind: 'all' };
   else {
     const latest = yearsOf(games, mode)[0];
     period = latest === undefined ? { kind: 'all' } : { kind: 'year', year: latest };
   }
-  const t = params.get('tab');
-  const tab: Tab = t === 'games' ? 'games' : showThisMonth && t === 'notyet' ? 'notyet' : 'ranking';
   const sort = params.get('sort') as SortKey | null;
   // 対局のタブは score・pt だけ、ランキングのタブはそれ以外（今月の列は出すときだけ）
   const okSort =
@@ -238,14 +239,6 @@ export function notYetModes(games: GameResult[], now: number, showThisMonth: boo
   return MODES.filter((m) => yearsOf(games, m).includes(thisYear));
 }
 
-/** 期間の見出し */
-export function periodLabel(c: PeriodChoice): string {
-  if (c.kind === 'all') return '全期間';
-  if (c.kind === 'year') return `${c.year}年`;
-  if (!c.from && !c.to) return '全期間';
-  return `${c.from ? c.from.replaceAll('-', '/') : ''}〜${c.to ? c.to.replaceAll('-', '/') : ''}`;
-}
-
 /** 期間に今月（6時区切り）が入るか。入らない期間（過去の年など）では「今月」の列を出さない */
 export function includesThisMonth(c: PeriodChoice, now: number): boolean {
   const month = businessMonth(now);
@@ -266,24 +259,29 @@ export interface ViewTab {
 const MODES: Mode[] = ['4p', '3p'];
 
 /**
- * タブの一覧。年ごと（新しい順、四麻・三麻の順）→ 全期間 → 対局。対局の無い年・四麻か三麻は出さない。
- * 対局のタブは期間を変えない（今見ている年・全期間・指定の期間のまま）。並びは日時の順に戻す
+ * タブの一覧。最新の年 → 対局 → 全期間 → それより前の年（新しい順）。それぞれ四麻・三麻の順で、対局の無いものは出さない。
+ * 最新の年は四麻・三麻ごとに見る（それぞれの最初のタブが、既定で開く期間になる）。
+ * 対局のタブは全期間・日時の順で開く（期間は対局の画面の中で絞り込む）
  */
 export function viewTabs(games: GameResult[]): ViewTab[] {
-  const byMode = new Map(MODES.map((m) => [m, yearsOf(games, m)]));
-  const tabs: ViewTab[] = [];
-  for (const y of yearsOf(games)) {
-    for (const m of MODES) {
-      if (byMode.get(m)!.includes(y)) tabs.push({ id: `${m}-${y}`, mode: m, label: `${y}`, patch: { mode: m, tab: 'ranking', period: { kind: 'year', year: y } } });
-    }
-  }
-  for (const m of MODES) {
-    if (byMode.get(m)!.length > 0) tabs.push({ id: `${m}-all`, mode: m, label: '全期間', patch: { mode: m, tab: 'ranking', period: { kind: 'all' } } });
-  }
-  for (const m of MODES) {
-    if (byMode.get(m)!.length > 0) tabs.push({ id: `${m}-games`, mode: m, label: '対局', patch: { mode: m, tab: 'games', sort: 'rank', desc: false } });
-  }
-  return tabs;
+  const modes = MODES.map((mode) => ({ mode, years: yearsOf(games, mode) })).filter((m) => m.years.length > 0);
+  const yearTab = (mode: Mode, year: number): ViewTab => ({
+    id: `${mode}-${year}`,
+    mode,
+    label: `${year}`,
+    patch: { mode, tab: 'ranking', period: { kind: 'year', year } },
+  });
+  return [
+    ...modes.map(({ mode, years }) => yearTab(mode, years[0]!)),
+    ...modes.map(({ mode }): ViewTab => ({
+      id: `${mode}-games`,
+      mode,
+      label: '対局',
+      patch: { mode, tab: 'games', period: { kind: 'all' }, sort: 'rank', desc: false },
+    })),
+    ...modes.map(({ mode }): ViewTab => ({ id: `${mode}-all`, mode, label: '全期間', patch: { mode, tab: 'ranking', period: { kind: 'all' } } })),
+    ...yearsOf(games).flatMap((y) => modes.filter(({ years }) => years.slice(1).includes(y)).map(({ mode }) => yearTab(mode, y))),
+  ];
 }
 
 /** 今の状態に当たるタブの id。期間を指定しているときは、どのタブでもない（空文字） */

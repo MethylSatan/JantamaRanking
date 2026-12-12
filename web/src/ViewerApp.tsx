@@ -1,7 +1,7 @@
 // 閲覧の画面: /ranking.html?id=<公開 ID>。ログインなしで、ランキングを見て並べ替え・絞り込みする。
 // 絞り込みの状態は URL のクエリに持たせ、URL を渡せば同じ表を開ける。
 // 構成: 上に固定した1行のヘッダー（名前・更新日時・名前の絞り込み・メニュー）、表（見出しの行も固定）、
-// 下に固定したタブ（四麻 / 三麻 × 年・全期間・対局。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
+// 下に固定したタブ（四麻 / 三麻 × 最新の年・対局・全期間・前の年。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
 // 今月まだの人一覧（tab=notyet）は、メニューから開く別のページ。行き来はふつうのリンクなので、ブラウザの戻るが効く。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -17,12 +17,12 @@ import {
   notYetPeople,
   paifuUrl,
   parseRankingJson,
-  periodLabel,
   playerRows,
   queryFromState,
   rankingRows,
   stateFromQuery,
   viewTabs,
+  yearsOf,
   type RankingJson,
   type SortKey,
   type ViewState,
@@ -228,8 +228,9 @@ function Ranking({ id, data, view, now, setView }: PageProps) {
       setView({ q: '' });
     } else setSearching(true);
   };
-  // 期間の指定をやめたら、最初のタブ（その四麻か三麻の最新の年）に戻る
+  // 期間の指定をやめたら、対局のタブは全期間に、ランキングは最初のタブ（その四麻か三麻の最新の年）に戻る
   const leaveRange = () => {
+    if (view.tab === 'games') return setView({ period: { kind: 'all' } });
     const first = tabs.find((t) => t.mode === view.mode) ?? tabs[0];
     setView(first ? first.patch : { period: { kind: 'all' } });
   };
@@ -410,7 +411,7 @@ function RankingTable({ data, view, now, setView }: { data: RankingJson; view: V
 }
 
 /**
- * 対局のタブ（旧シートの Results に当たる）。1行は1対局の1人分。
+ * 対局のタブ（旧シートの Results に当たる）。1行は1対局の1人分。期間は表の上の選択欄で絞り込む。
  * 日時の順では対局ごとに見出しの行を入れ、日時と牌譜のリンクはそこに1回だけ出す。
  * スコア・pt の順では1人ずつ並べ、日時と牌譜は各行に出す（スマホでは名前の下）
  */
@@ -419,10 +420,27 @@ function Games({ data, view, setView }: { data: RankingJson; view: ViewState; se
   const groups = useMemo(() => gameGroups(data.games, view), [data, view.mode, view.period, view.q]);
   const rows = useMemo(() => (byRow ? playerRows(data.games, view) : []), [data, view.mode, view.period, view.q, view.sort, view.desc]);
   const q = view.q.trim();
+  const period = view.period;
+  // URL の年に対局が無いときも、その年を選択肢に入れる（選んでいる期間と表示をそろえる）
+  const years = yearsOf(data.games, view.mode);
+  if (period.kind === 'year' && !years.includes(period.year)) years.push(period.year);
+  years.sort((a, b) => b - a);
+  const onPeriod = (v: string) =>
+    setView({ period: v === 'all' ? { kind: 'all' } : v === 'range' ? { kind: 'range', from: '', to: '' } : { kind: 'year', year: Number(v) } });
   const scope = (
-    <p class="v-scope">
-      {periodLabel(view.period)}の{modeLabel(view.mode)}の対局（{groups.length}局）
-    </p>
+    <div class="v-scope">
+      <span>{modeLabel(view.mode)}の対局</span>
+      <select aria-label="期間" name="period" value={period.kind === 'year' ? String(period.year) : period.kind} onChange={(e) => onPeriod(e.currentTarget.value)}>
+        <option value="all">全期間</option>
+        {years.map((y) => (
+          <option key={y} value={String(y)}>
+            {y}年
+          </option>
+        ))}
+        <option value="range">期間を指定</option>
+      </select>
+      <span aria-live="polite">{groups.length}局</span>
+    </div>
   );
   if (groups.length === 0) {
     return (
