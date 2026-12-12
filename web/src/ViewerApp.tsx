@@ -1,7 +1,7 @@
 // 閲覧の画面: /ranking.html?id=<公開 ID>。ログインなしで、ランキングを見て並べ替え・絞り込みする。
 // 絞り込みの状態は URL のクエリに持たせ、URL を渡せば同じ表を開ける。
 // 構成: 上に固定した1行のヘッダー（名前・更新日時・名前の絞り込み・メニュー）、表（見出しの行も固定）、
-// 下に固定したタブ（四麻 / 三麻 × 最新の年・対局・全期間・前の年。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
+// 下に固定したタブ（四麻 / 三麻 × 今年・対局・全期間・前年以前。旧スプレッドシートのシートのタブと同じく1回で切り替える）。
 // 今月まだの人一覧（tab=notyet）は、メニューから開く別のページ。行き来はふつうのリンクなので、ブラウザの戻るが効く。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -9,6 +9,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { formatDateTime, formatPt, modeLabel } from './lib/format.ts';
 import {
   currentTabId,
+  defaultPeriod,
   gameGroups,
   includesThisMonth,
   isGameSort,
@@ -206,7 +207,7 @@ function Menu({ onRange, notYetHref }: { onRange?: () => void; notYetHref?: stri
 }
 
 function Ranking({ id, data, view, now, setView }: PageProps) {
-  const tabs = useMemo(() => viewTabs(data.games), [data]);
+  const tabs = useMemo(() => viewTabs(data.games, now), [data, now]);
   const modes = useMemo(() => notYetModes(data.games, now, data.showThisMonth), [data, now]);
   // 四麻か三麻と期間は残す（戻ったときに、見ていたランキングを開くため）
   const notYetHref =
@@ -228,11 +229,9 @@ function Ranking({ id, data, view, now, setView }: PageProps) {
       setView({ q: '' });
     } else setSearching(true);
   };
-  // 期間の指定をやめたら、対局のタブは全期間に、ランキングは最初のタブ（その四麻か三麻の最新の年）に戻る
+  // 期間の指定をやめたら、対局のタブは全期間に、ランキングは既定の期間（その四麻か三麻の最新の年）に戻る
   const leaveRange = () => {
-    if (view.tab === 'games') return setView({ period: { kind: 'all' } });
-    const first = tabs.find((t) => t.mode === view.mode) ?? tabs[0];
-    setView(first ? first.patch : { period: { kind: 'all' } });
+    setView({ period: view.tab === 'games' ? { kind: 'all' } : defaultPeriod(data.games, view.mode) });
   };
 
   return (
